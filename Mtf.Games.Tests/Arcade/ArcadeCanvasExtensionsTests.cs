@@ -157,6 +157,23 @@ public class ArcadeCanvasExtensionsTests
     }
 
     [Test]
+    public void DrawSegment_WithoutThickness_KeepsTheDefaultThicknessOfTheLine()
+    {
+        var context = CreateContext();
+
+        context.DrawSegment(1, 2, 30, 40);
+        context.DrawSegment(1, 2, 30, 40, thickness: 3f);
+
+        var lines = context.Drawn.OfType<LinePrimitive>().ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines[0].Thickness, Is.EqualTo(new LinePrimitive().Thickness));
+            Assert.That(lines[0].Thickness, Is.GreaterThan(0f));
+            Assert.That(lines[1].Thickness, Is.EqualTo(3f));
+        });
+    }
+
+    [Test]
     public void DrawLabel_InsideTheScreen_DrawsTheText()
     {
         var context = CreateContext();

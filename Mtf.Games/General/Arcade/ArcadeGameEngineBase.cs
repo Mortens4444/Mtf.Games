@@ -97,6 +97,17 @@ public abstract class ArcadeGameEngineBase(IGameContext? context, Random? random
     }
 
     /// <summary>
+    /// Takes the buttons that are down now for old ones: they do not count as freshly pressed in the next game moment.
+    /// A wrapper that hands the game over (the menu) calls it, because the key that did it is still down.
+    /// </summary>
+    internal void IgnoreHeldButtons()
+    {
+        var buttonStates = gameContext.GetButtonStates();
+        Buttons.Update(buttonStates);
+        Buttons.Update(buttonStates);
+    }
+
+    /// <summary>
     /// Builds the level given by <see cref="Level"/>. Called at game start and after every completed level.
     /// </summary>
     protected abstract void SetupLevel();

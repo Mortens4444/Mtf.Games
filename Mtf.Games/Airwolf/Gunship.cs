@@ -34,7 +34,7 @@ public sealed class Gunship : AirwolfEnemy
 
     public int MaxHitPoints { get; }
 
-    public int HitPoints { get; private set; }
+    public int HitPoints { get; internal set; }
 
     public Cooldown FireCooldown { get; } = new(40);
 

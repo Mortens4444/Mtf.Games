@@ -26,6 +26,7 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
     private readonly StringBuilder frame = new();
     private readonly uint originalOutputMode;
     private readonly bool outputModeChanged;
+    private readonly Encoding originalEncoding = System.Console.OutputEncoding;
     private int columns;
     private int rows;
     private int[] pixels = [];
@@ -68,6 +69,7 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
     // The window can be resized any time. The size changes only here, between two game moments.
     public void Clear()
     {
+        input.BeginMoment();
         FitToWindow();
         Array.Clear(pixels);
         Array.Clear(glyphs);
@@ -209,6 +211,15 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
         if (outputModeChanged)
         {
             NativeConsole.SetConsoleMode(NativeConsole.GetStdHandle(NativeConsole.StandardOutput), originalOutputMode);
+        }
+
+        // The code page of the console outlives the program.
+        try
+        {
+            System.Console.OutputEncoding = originalEncoding;
+        }
+        catch (IOException)
+        {
         }
     }
 

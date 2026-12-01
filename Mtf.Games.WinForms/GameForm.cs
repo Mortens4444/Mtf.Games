@@ -15,6 +15,7 @@ public class GameForm : Form
     private readonly int frameTime;
     private GameEngineBase? engine;
     private bool fullScreen;
+    private bool fullScreenKeyIsDown;
     private FormBorderStyle windowedBorderStyle;
     private FormWindowState windowedState;
 
@@ -91,7 +92,11 @@ public class GameForm : Form
         base.OnFormClosing(e);
 
         // Otherwise the game loop keeps running, and painting into a disposed window.
-        engine?.RequestStop();
+        // A cancelled closing keeps the window open, so the game has to go on.
+        if (!e.Cancel)
+        {
+            engine?.RequestStop();
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -104,7 +109,13 @@ public class GameForm : Form
         base.OnKeyDown(e);
         if (e.KeyCode == Keys.F11 || (e.Alt && e.KeyCode == Keys.Enter))
         {
-            FullScreen = !FullScreen;
+            // A held key raises KeyDown again and again: the window switches once for every press.
+            if (!fullScreenKeyIsDown)
+            {
+                fullScreenKeyIsDown = true;
+                FullScreen = !FullScreen;
+            }
+
             e.Handled = true;
             return;
         }
@@ -115,18 +126,25 @@ public class GameForm : Form
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+        if (e.KeyCode is Keys.F11 or Keys.Enter)
+        {
+            fullScreenKeyIsDown = false;
+        }
+
         context.KeyUp(e.KeyCode);
     }
 
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
+        fullScreenKeyIsDown = false;
         context.ReleaseKeys();
     }
 
     protected override void OnLostFocus(EventArgs e)
     {
         base.OnLostFocus(e);
+        fullScreenKeyIsDown = false;
         context.ReleaseKeys();
     }
 
@@ -141,7 +159,12 @@ public class GameForm : Form
 
         try
         {
-            BeginInvoke(() => ExceptionDispatchInfo.Capture(failure).Throw());
+            BeginInvoke(() =>
+            {
+                // The pointer is hidden on a full screen, and the error dialog of this thread needs it.
+                FullScreen = false;
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            });
         }
         catch (InvalidOperationException)
         {

@@ -12,8 +12,22 @@ string[] credits =
 // The window of a terminal with 24 bit colors, the larger the better: every character is one pixel wide.
 using var context = new ConsoleGameContext();
 
-// Ctrl+C ends the program in the middle of a game: the terminal must get its screen back.
-System.Console.CancelKeyPress += (_, _) => context.Dispose();
-
 var engine = new MenuGameEngine(context, "AIRWOLF", game => new ConsoleAirwolfGameEngine(game), credits);
-engine.GameLoop(50);
+
+// Ctrl+C ends the game loop, and the terminal gets its screen back from the thread that draws on it.
+System.Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    engine.RequestStop();
+};
+
+try
+{
+    engine.GameLoop(50);
+}
+catch
+{
+    // An unhandled exception ends the process without disposing the context: the error would be written into the game screen.
+    context.Dispose();
+    throw;
+}

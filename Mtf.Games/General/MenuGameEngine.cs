@@ -94,6 +94,7 @@ public sealed class MenuGameEngine : GameEngineBase
     {
         buttons.Update(gameContext.GetButtonStates());
 
+        var wasPlaying = screen == Screen.Playing;
         switch (screen)
         {
             case Screen.Playing:
@@ -108,6 +109,12 @@ public sealed class MenuGameEngine : GameEngineBase
             default:
                 UpdateResult();
                 break;
+        }
+
+        // The moment that chooses a game already plays it: nothing else draws in this moment, and the host would present an empty frame.
+        if (screen == Screen.Playing && !wasPlaying)
+        {
+            RunGame();
         }
 
         switch (screen)
@@ -156,6 +163,11 @@ public sealed class MenuGameEngine : GameEngineBase
             return;
         }
 
+        RunGame();
+    }
+
+    private void RunGame()
+    {
         game!.GameMoment();
         if (game.IsInGame)
         {
@@ -203,7 +215,7 @@ public sealed class MenuGameEngine : GameEngineBase
         switch (action)
         {
             case MenuAction.Continue:
-                screen = Screen.Playing;
+                EnterGame();
                 break;
             case MenuAction.NewGame:
                 StartGame();
@@ -224,6 +236,13 @@ public sealed class MenuGameEngine : GameEngineBase
         newGame.OnGameOver += () => result = GameOver;
         newGame.OnWon += () => result = YouWon;
         game = newGame;
+        EnterGame();
+    }
+
+    private void EnterGame()
+    {
+        // The key that chose the game is still down: the game must not take it for a press of its own.
+        (game as ArcadeGameEngineBase)?.IgnoreHeldButtons();
         screen = Screen.Playing;
     }
 
@@ -256,12 +275,17 @@ public sealed class MenuGameEngine : GameEngineBase
 
         var titleHeight = TextHeight(FontType.Big);
         var itemHeight = TextHeight(FontType.Normal);
-        var gap = itemHeight * 0.5f;
-        var total = titleHeight + itemHeight * 1.5f + items.Count * (itemHeight + gap);
-        var y = MathF.Max(0f, (gameContext.ScreenHeight - total) / 2f);
+        var headHeight = titleHeight + itemHeight * 1.5f;
+
+        // The hint stays at the bottom of the screen, the title and the items share the room above it.
+        // A small screen closes the gaps between the items first.
+        var room = gameContext.ScreenHeight - itemHeight * 1.5f;
+        var gap = MathF.Max(0f, MathF.Min(itemHeight * 0.5f, (room - headHeight - items.Count * itemHeight) / items.Count));
+        var total = headHeight + items.Count * (itemHeight + gap);
+        var y = MathF.Max(0f, (room - total) / 2f);
 
         DrawTitle(title, y);
-        y += titleHeight + itemHeight * 1.5f;
+        y += headHeight;
 
         var barWidth = items.Max(item => TextWidth(Label(item), FontType.Normal)) + itemHeight * 2f;
         for (var i = 0; i < items.Count; i++)
@@ -282,7 +306,11 @@ public sealed class MenuGameEngine : GameEngineBase
             y += itemHeight + gap;
         }
 
-        DrawCentered("Up / Down: choose    Space: select", gameContext.ScreenHeight - itemHeight * 1.5f, FontType.Normal, HintColor);
+        // On a screen that is too small for the hint, it would be drawn over the last item.
+        if (y - gap <= room)
+        {
+            DrawCentered("Up / Down: choose    Space: select", room, FontType.Normal, HintColor);
+        }
     }
 
     private void DrawCredits()
@@ -291,18 +319,26 @@ public sealed class MenuGameEngine : GameEngineBase
 
         var titleHeight = TextHeight(FontType.Big);
         var itemHeight = TextHeight(FontType.Normal);
-        var total = titleHeight + itemHeight * 1.5f + credits.Count * itemHeight * 1.4f;
-        var y = MathF.Max(0f, (gameContext.ScreenHeight - total) / 2f);
+        var headHeight = titleHeight + itemHeight * 1.5f;
+
+        // Like the menu: the hint stays at the bottom, and a small screen packs the lines closer together.
+        var room = gameContext.ScreenHeight - itemHeight * 1.5f;
+        var lineHeight = MathF.Max(itemHeight, MathF.Min(itemHeight * 1.4f, (room - headHeight) / Math.Max(1, credits.Count)));
+        var total = headHeight + credits.Count * lineHeight;
+        var y = MathF.Max(0f, (room - total) / 2f);
 
         DrawTitle("Credits", y);
-        y += titleHeight + itemHeight * 1.5f;
+        y += headHeight;
         foreach (var line in credits)
         {
             DrawCentered(line, y, FontType.Normal, ItemColor);
-            y += itemHeight * 1.4f;
+            y += lineHeight;
         }
 
-        DrawCentered("Space: back", gameContext.ScreenHeight - itemHeight * 1.5f, FontType.Normal, HintColor);
+        if (y <= room)
+        {
+            DrawCentered("Space: back", room, FontType.Normal, HintColor);
+        }
     }
 
     private void DrawResult()

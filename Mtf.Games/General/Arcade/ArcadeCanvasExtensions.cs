@@ -107,9 +107,13 @@ public static class ArcadeCanvasExtensions
         var b = new PointF(Snap(x1 + end * dx, maxX), Snap(y1 + end * dy, maxY));
         var line = new LinePrimitive
         {
-            Line = new LineF(a, b),
-            Thickness = thickness
+            Line = new LineF(a, b)
         };
+        if (thickness > 0f)
+        {
+            line.Thickness = thickness;
+        }
+
         canvas.Draw(line, color ?? Color.Black);
         return true;
     }

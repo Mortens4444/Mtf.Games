@@ -402,17 +402,31 @@ public class ArcadeGamesTests
         var context = CreateContext();
         var engine = new AirwolfGameEngine(context, new Random(7));
         var bombs = Reflection.GetField<List<Bomb>>(engine, "bombs");
+        var dropped = new HashSet<Bomb>();
 
-        Play(engine, context, 5, new FakeButtonStates { Secondary = true });
-        var droppedAtTheStart = bombs.Count;
-        Play(engine, context, 1, new FakeButtonStates());
-        Play(engine, context, 25, new FakeButtonStates());
-        Play(engine, context, 8, new FakeButtonStates { Secondary = true });
+        void PlayAndCountTheBombs(int moments, FakeButtonStates buttonStates)
+        {
+            context.DefaultButtonStates = buttonStates;
+            for (var i = 0; i < moments; i++)
+            {
+                engine.GameMoment();
+                dropped.UnionWith(bombs);
+                context.Drawn.Clear();
+            }
+        }
+
+        PlayAndCountTheBombs(5, new FakeButtonStates { Secondary = true });
+        var droppedAtTheStart = dropped.Count;
+        PlayAndCountTheBombs(1, new FakeButtonStates());
+        PlayAndCountTheBombs(25, new FakeButtonStates());
+
+        // The button stays down for much longer than the cooldown lasts: only the press itself drops a bomb.
+        PlayAndCountTheBombs(45, new FakeButtonStates { Secondary = true });
 
         Assert.Multiple(() =>
         {
             Assert.That(droppedAtTheStart, Is.Zero);
-            Assert.That(bombs, Has.Count.EqualTo(1));
+            Assert.That(dropped, Has.Count.EqualTo(1));
         });
     }
 
@@ -436,6 +450,7 @@ public class ArcadeGamesTests
             Assert.That(afterOne, Is.EqualTo(0.2f).Within(0.001f));
             Assert.That(bomb.VelocityY, Is.EqualTo(1.5f).Within(0.001f));
             Assert.That(context.Drawn, Is.Not.Empty);
+            Assert.That(context.Drawn.All(primitive => IsInside(primitive, context.ScreenWidth, context.ScreenHeight)), Is.True);
         });
     }
 
@@ -565,6 +580,107 @@ public class ArcadeGamesTests
             Assert.That(Reflection.GetField<int>(engine, "distance"), Is.EqualTo(distanceBefore + 201));
             Assert.That(engine.IsInGame, Is.True);
         });
+    }
+
+    [Test]
+    public void Airwolf_ResizingTheScreenDuringTheBossFight_KeepsTheDamageOfTheBoss()
+    {
+        var context = CreateContext();
+        var engine = new AirwolfGameEngine(context, new Random(7));
+        var shots = Reflection.GetField<List<BoxSprite>>(engine, "shots");
+        var enemies = Reflection.GetField<List<AirwolfEnemy>>(engine, "enemies");
+        Reflection.SetField(engine, "distance", AirwolfGameEngine.LevelLength - 1);
+        engine.GameMoment();
+        var gunship = WaitForTheBoss(engine);
+        shots.Add(new BoxSprite(gunship.CenterX, gunship.CenterY, 2f, 2f));
+        engine.GameMoment();
+        var hitPointsBefore = gunship.HitPoints;
+
+        context.ScreenWidth = 356;
+        context.ScreenHeight = 256;
+        engine.GameMoment();
+
+        var rebuilt = enemies.OfType<Gunship>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hitPointsBefore, Is.EqualTo(gunship.MaxHitPoints - 1));
+            Assert.That(rebuilt.MaxHitPoints, Is.EqualTo(gunship.MaxHitPoints));
+            Assert.That(rebuilt.HitPoints, Is.EqualTo(hitPointsBefore));
+            Assert.That(engine.IsInGame, Is.True);
+        });
+    }
+
+    [TestCase(800, 500)]
+    [TestCase(1280, 720)]
+    public void Airwolf_Scenery_DoesNotPaintTheScreenManyTimesOver(int width, int height)
+    {
+        var context = CreateContext(width, height);
+        var engine = new AirwolfGameEngine(context, new Random(7));
+
+        Play(engine, context, 10, new FakeButtonStates());
+        engine.GameMoment();
+
+        // A mountain column that is painted down to the bottom of the screen, below the nearer mountains and the ground,
+        // made every frame fill the screen more than twice, and a window of a full screen could not keep up with it.
+        var filled = context.Drawn.OfType<RectanglePrimitive>()
+            .Where(rectangle => rectangle.Fill)
+            .Sum(rectangle => (double)rectangle.Rect.Width * rectangle.Rect.Height);
+        Assert.That(filled / ((double)width * height), Is.LessThan(2.0));
+    }
+
+    [Test]
+    public void Airwolf_Ground_LeavesNoSeamBetweenItsLayers()
+    {
+        const int width = 1280;
+        const int height = 720;
+        var context = CreateContext(width, height);
+        var engine = new AirwolfGameEngine(context, new Random(7));
+        var theme = AirwolfColors.ForLevel(1);
+        Color[] layers = [theme.Grass, theme.Soil, theme.DeepSoil];
+        var covered = new bool[width, height];
+
+        for (var moment = 0; moment < 60; moment++)
+        {
+            context.Drawn.Clear();
+            context.DrawnColors.Clear();
+            engine.GameMoment();
+
+            Array.Clear(covered);
+            foreach (var (primitive, color) in context.DrawnColors)
+            {
+                if (primitive is not RectanglePrimitive { Fill: true } rectangle || !layers.Contains(color))
+                {
+                    continue;
+                }
+
+                for (var x = (int)rectangle.Rect.X; x < (int)(rectangle.Rect.X + rectangle.Rect.Width); x++)
+                {
+                    for (var y = (int)rectangle.Rect.Y; y < (int)(rectangle.Rect.Y + rectangle.Rect.Height); y++)
+                    {
+                        covered[x, y] = true;
+                    }
+                }
+            }
+
+            // From the first row of the ground in a pixel column down to the bottom, nothing may be left out: the edges of the layers
+            // are rounded to pixels independently, and a hole would show the mountains or the sky behind the ground.
+            for (var x = 0; x < width; x++)
+            {
+                var y = 0;
+                while (y < height && !covered[x, y])
+                {
+                    y++;
+                }
+
+                for (; y < height; y++)
+                {
+                    if (!covered[x, y])
+                    {
+                        Assert.Fail($"A hole in the ground at x={x}, y={y} in moment {moment}.");
+                    }
+                }
+            }
+        }
     }
 
     [Test]

@@ -43,6 +43,13 @@ A side scrolling helicopter game over rolling hills with a colored sky, sun, par
 * **Objective:** Stay alive until the end of a level (the HUD shows the progress in percent), then destroy the gunship boss. It takes several hits, shows its remaining armor above itself, fires spreads of shells and is not destroyed by ramming it. Clear both levels.
 * **Game Over:** Crashing three times into the ground, an enemy or flak.
 
+### Emoji Wilds (console)
+A grid adventure drawn with emoji in the terminal (`EmojiWilds.Console.Game`, a standalone console program; it does not use the engine of the library). Every map cell is one emoji, two columns wide, on a 24 bit colored background, so it needs a terminal with emoji and true colors, for example Windows Terminal. The levels go through five themes (meadow, desert, city at night, island, mountains at night), and every round of five is harder.
+* **Heroes:** Squirrel (food gives more), turtle (six hearts), penguin (swims), black cat (hunters notice it late) and rabbit (starts with a bow).
+* **Controls:** Arrows or WASD walk, Space shoots an arrow, F breathes fire, P pauses, H shows the help, Esc opens the pause menu. `--seed <number>` plays the same maps again.
+* **Objective:** Eat the foods of a level to open the portal, then step into it. On the mountains a dragon guards the portal. A key opens the locked vault with treasures, a hammer breaks ruins, tall grass hides the hero, a balloon carries it over the water and a flashlight lights up the night. Storms, tornadoes and volcanoes roam the levels.
+* **Game Over:** Losing every heart to the hunters, the hazards, poison or hunger. A phoenix gives one more life.
+
 ---
 
 ## Architecture Overview

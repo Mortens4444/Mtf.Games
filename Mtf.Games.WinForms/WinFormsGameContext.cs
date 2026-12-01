@@ -18,12 +18,14 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
     private const float ReferenceHeight = 300f;
     private const int MinToneFrequency = 37;
     private const int MaxToneFrequency = 32767;
+    private const int MaxMeasuredTexts = 256;
 
     private readonly Form form;
     private readonly object sync = new();
     private readonly HashSet<Keys> pressedKeys = [];
     private readonly List<(IPrimitive primitive, Color color)> drawQueue = [];
     private readonly Dictionary<float, Font> fonts = [];
+    private readonly Dictionary<(string Text, float FontSize), SizeF> measuredTexts = [];
 
     // The frame handed over to the UI thread. The game thread only replaces the reference.
     private (IPrimitive primitive, Color color)[] frame = [];
@@ -212,16 +214,42 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
     }
 
     /// <summary>
-    /// The size of a text as it is painted: the same font and scale as the game draws it with.
+    /// The box a text is painted in: the same font and scale as the game draws it with.
+    /// DrawString starts the first glyph a little after the position of the text. The box has the same margin
+    /// at its end, so a box that is placed in the middle puts the text itself in the middle.
     /// </summary>
     public SizeF MeasureText(string text, FontType fontType)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         var layout = new TextPrimitive(0f, 0f, text, fontType).Layout;
-        using var font = CreateFont(ScaledFontSize(layout.FontSize));
+        var fontSize = ScaledFontSize(layout.FontSize);
+
+        // A menu measures the same few texts in every frame, and a measurement creates a font and a graphics object.
+        lock (measuredTexts)
+        {
+            if (measuredTexts.TryGetValue((text, fontSize), out var known))
+            {
+                return known;
+            }
+        }
+
+        using var font = CreateFont(fontSize);
         using var graphics = Graphics.FromHwnd(IntPtr.Zero);
-        return graphics.MeasureString(text, font);
+        var (margin, length) = MeasureGlyphs(graphics, text, font);
+        var size = new SizeF(length + 2f * margin, graphics.MeasureString(text, font).Height);
+        lock (measuredTexts)
+        {
+            // A text with a score in it would fill the cache for ever.
+            if (measuredTexts.Count >= MaxMeasuredTexts)
+            {
+                measuredTexts.Clear();
+            }
+
+            measuredTexts[(text, fontSize)] = size;
+        }
+
+        return size;
     }
 
     public void ShowOnMiddleOfScreen(string text, FontType fontType, int v2)
@@ -230,14 +258,19 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
 
         var primitive = new TextPrimitive(0f, 0f, text, fontType);
         using var font = CreateFont(ScaledFontSize(primitive.Layout.FontSize));
-        var size = TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding);
+
+        // The line itself, without the extra space that MeasureString adds below it.
+        var lineHeight = TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Height;
         primitive.Layout = new TextLayout
         {
             Text = text,
             FontSize = primitive.Layout.FontSize,
             Position = new PointF(
-                MathF.Max(0f, HorizontalCenter - size.Width / 2f),
-                MathF.Max(0f, VerticalCenter - size.Height / 2f + v2))
+                MathF.Max(0f, HorizontalCenter - MeasureText(text, fontType).Width / 2f),
+
+                // The offset is given for the text at its normal size, and it grows with the text:
+                // otherwise a second line would be drawn over a first one on a large window.
+                MathF.Max(0f, VerticalCenter - lineHeight / 2f + v2 * TextScale))
         };
 
         Draw(primitive, Color.Black);
@@ -253,10 +286,37 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
         return new Font(SystemFonts.DefaultFont.FontFamily, size, FontStyle.Regular, GraphicsUnit.Pixel);
     }
 
+    private float TextScale => MathF.Max(1f, MathF.Round(ScreenHeight / ReferenceHeight * 4f) / 4f);
+
     private float ScaledFontSize(float size)
     {
-        var scale = MathF.Max(1f, MathF.Round(ScreenHeight / ReferenceHeight * 4f) / 4f);
-        return (size > 0f ? size : DefaultFontSize) * scale;
+        return (size > 0f ? size : DefaultFontSize) * TextScale;
+    }
+
+    // Where DrawString puts the glyphs of a text: the space before the first glyph, and the length of the glyphs.
+    // MeasureString would add a different space at each end, and TextRenderer measures with another engine than the one that paints.
+    private static (float Margin, float Length) MeasureGlyphs(Graphics graphics, string text, Font font)
+    {
+        if (text.Length == 0)
+        {
+            return (0f, 0f);
+        }
+
+        using var format = new StringFormat();
+        format.SetMeasurableCharacterRanges([new CharacterRange(0, text.Length)]);
+        var regions = graphics.MeasureCharacterRanges(text, font, new RectangleF(0f, 0f, 1_000_000f, 1_000_000f), format);
+        try
+        {
+            var bounds = regions[0].GetBounds(graphics);
+            return (bounds.Left, bounds.Width);
+        }
+        finally
+        {
+            foreach (var region in regions)
+            {
+                region.Dispose();
+            }
+        }
     }
 
     // A minimized window reports an empty client area. The game keeps the last real size instead of collapsing.

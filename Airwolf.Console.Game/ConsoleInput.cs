@@ -18,6 +18,10 @@ internal sealed class ConsoleInput
 
     private readonly IntPtr handle = NativeConsole.GetStdHandle(NativeConsole.StandardInput);
     private readonly HashSet<ushort> pressed = [];
+
+    // The keys that went down since the start of the game moment. A key that is tapped faster than a game moment is already up
+    // when the game asks, but the game has to see it once, and every reader of the buttons in the moment has to see the same.
+    private readonly HashSet<ushort> tapped = [];
     private readonly NativeConsole.InputRecord[] buffer = new NativeConsole.InputRecord[64];
     private uint originalMode;
     private bool modeChanged;
@@ -45,6 +49,14 @@ internal sealed class ConsoleInput
         }
     }
 
+    /// <summary>
+    /// Starts a game moment: the keys that were tapped in the previous one are forgotten.
+    /// </summary>
+    public void BeginMoment()
+    {
+        tapped.Clear();
+    }
+
     public IButtonStates Poll()
     {
         while (NativeConsole.GetNumberOfConsoleInputEvents(handle, out var count) && count > 0)
@@ -60,7 +72,9 @@ internal sealed class ConsoleInput
             }
         }
 
-        return new ConsoleButtonStates([.. pressed]);
+        var keys = new HashSet<ushort>(pressed);
+        keys.UnionWith(tapped);
+        return new ConsoleButtonStates(keys);
     }
 
     private void Apply(NativeConsole.InputRecord record)
@@ -70,6 +84,7 @@ internal sealed class ConsoleInput
             if (record.KeyDown != 0)
             {
                 pressed.Add(record.VirtualKeyCode);
+                tapped.Add(record.VirtualKeyCode);
             }
             else
             {

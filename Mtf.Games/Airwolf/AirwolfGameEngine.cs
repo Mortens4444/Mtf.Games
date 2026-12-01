@@ -6,9 +6,10 @@ namespace Mtf.Games.Airwolf;
 
 /// <summary>
 /// Side scrolling helicopter game: fly over the rolling hills, avoid the ground, the drones and the flak.
-/// The four direction buttons move the helicopter, the center button fires.
+/// The four direction buttons move the helicopter, the center button fires, and the secondary button drops a bomb.
 /// The helicopter has inertia: it accelerates, drifts after a button is released and pitches into the flight.
-/// A level is completed by staying alive for <see cref="LevelLength"/> game moments.
+/// A level ends with a boss fight after the helicopter stayed alive for <see cref="LevelLength"/> game moments:
+/// the level is completed when the gunship is destroyed.
 /// </summary>
 public class AirwolfGameEngine(IGameContext? context, Random? randomSource = null) : ArcadeGameEngineBase(context, randomSource)
 {
@@ -41,6 +42,11 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         (0.85f, 0.45f, 0.12f)
     ];
 
+    // The mountains behind the ground: how slowly they move, where they stand and how high they rise
+    // as parts of the height of the field, and the phase of their shape.
+    private static readonly Ridge FarRidge = new(0.12f, 0.36f, 0.26f, 40f);
+    private static readonly Ridge NearRidge = new(0.25f, 0.3f, 0.22f, 0f);
+
     // Height of the ground in every terrain column, from left to right.
     private readonly List<float> terrain = [];
     private readonly List<AirwolfEnemy> enemies = [];
@@ -66,6 +72,8 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     private int victoryTicks;
     private bool bossFight;
     private int invulnerableTicks;
+
+    private readonly record struct Ridge(float Parallax, float BaselineShare, float HeightShare, float Phase);
 
     /// <summary>
     /// Completed part of the current level in percent.
@@ -194,6 +202,9 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     /// </summary>
     private void BuildWorld()
     {
+        // The gunship is built again for the new size, but it keeps the damage it took.
+        var bossHitPoints = enemies.OfType<Gunship>().FirstOrDefault()?.HitPoints;
+
         terrain.Clear();
         enemies.Clear();
         shots.Clear();
@@ -228,11 +239,11 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         // The world is built again when the window is resized in the middle of the boss fight.
         if (bossFight && victoryTicks == 0)
         {
-            StartBossFight();
+            StartBossFight(bossHitPoints);
         }
     }
 
-    private void StartBossFight()
+    private void StartBossFight(int? hitPoints = null)
     {
         bossFight = true;
         var width = Unit * 14f;
@@ -245,6 +256,11 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             VelocityX = -Unit * 0.6f
         };
         gunship.FireCooldown.Ticks = Math.Max(20, 55 - Level * 12);
+        if (hitPoints is { } left)
+        {
+            gunship.HitPoints = Math.Max(1, Math.Min(gunship.MaxHitPoints, left));
+        }
+
         enemies.Add(gunship);
         PlayTone(110, 200);
     }
@@ -261,11 +277,27 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         return FieldLeft + index * columnWidth + scrollOffset;
     }
 
-    private float GroundTopAt(float x)
+    private int ColumnIndex(float x)
     {
         var index = (int)MathF.Floor((x - FieldLeft - scrollOffset) / columnWidth);
-        index = Math.Max(0, Math.Min(terrain.Count - 1, index));
-        return FieldBottom - terrain[index];
+        return Math.Max(0, Math.Min(terrain.Count - 1, index));
+    }
+
+    private float GroundTopAt(float x)
+    {
+        return FieldBottom - terrain[ColumnIndex(x)];
+    }
+
+    // The top of the lowest ground among the columns between two positions: the ground hides everything below it.
+    private float LowestGroundTop(float left, float right)
+    {
+        var lowest = FieldTop;
+        for (var i = ColumnIndex(left); i <= ColumnIndex(right); i++)
+        {
+            lowest = MathF.Max(lowest, FieldBottom - terrain[i]);
+        }
+
+        return lowest;
     }
 
     /// <summary>
@@ -766,8 +798,8 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     {
         var theme = AirwolfColors.ForLevel(Level);
         DrawSky(theme);
-        DrawRidge(0.12f, 0.36f, 0.26f, 40f, theme.FarMountain);
-        DrawRidge(0.25f, 0.3f, 0.22f, 0f, theme.NearMountain);
+        DrawRidge(FarRidge, theme.FarMountain, NearRidge);
+        DrawRidge(NearRidge, theme.NearMountain, null);
         DrawClouds(theme);
     }
 
@@ -787,16 +819,29 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     }
 
     // The distant mountains move slowly: that gives the feeling of depth.
-    private void DrawRidge(float parallax, float baselineShare, float heightShare, float phase, Color color)
+    // A column is painted only down to what hides the rest of it, the nearer mountains or the ground:
+    // painting every column down to the bottom of the screen would fill the screen more than twice in every frame.
+    private void DrawRidge(Ridge ridge, Color color, Ridge? front)
     {
-        var baseline = FieldBottom - FieldHeight * baselineShare;
-        var shift = worldPosition * parallax;
         var step = MathF.Max(2f, Unit * 0.3f);
         for (var x = FieldLeft; x < FieldRight; x += step)
         {
-            var top = baseline - MountainHeight((x + shift) / Unit + phase) * FieldHeight * heightShare;
-            gameContext.DrawBox(x, top, step + 1f, FieldBottom - top, true, color);
+            var top = RidgeTop(ridge, x);
+
+            // One pixel more than needed, so no seam is left between the column and what is painted over its end.
+            var hiddenFrom = front is { } nearer ? RidgeTop(nearer, x) : LowestGroundTop(x - 2f, x + step + 2f);
+            var bottom = MathF.Min(FieldBottom, hiddenFrom + 1f);
+            if (bottom > top)
+            {
+                gameContext.DrawBox(x, top, step + 1f, bottom - top, true, color);
+            }
         }
+    }
+
+    private float RidgeTop(Ridge ridge, float x)
+    {
+        var baseline = FieldBottom - FieldHeight * ridge.BaselineShare;
+        return baseline - MountainHeight((x + worldPosition * ridge.Parallax) / Unit + ridge.Phase) * FieldHeight * ridge.HeightShare;
     }
 
     private static float MountainHeight(float position)
@@ -839,8 +884,11 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             var grassHeight = MathF.Min(grass, height);
             var soilHeight = MathF.Min(topSoil, height - grassHeight);
             var deepTop = top + grassHeight + soilHeight;
-            gameContext.DrawBox(left, top, columnWidth + 1f, grassHeight, true, theme.Grass);
-            gameContext.DrawBox(left, top + grassHeight, columnWidth + 1f, soilHeight, true, theme.Soil);
+
+            // Every layer is one pixel taller than it is, and the next one is painted over that: the edges are rounded
+            // to pixels independently, and a seam of one row would show what is behind the ground.
+            gameContext.DrawBox(left, top, columnWidth + 1f, grassHeight + 1f, true, theme.Grass);
+            gameContext.DrawBox(left, top + grassHeight, columnWidth + 1f, soilHeight + 1f, true, theme.Soil);
             gameContext.DrawBox(left, deepTop, columnWidth + 1f, FieldBottom - deepTop, true, theme.DeepSoil);
         }
 
