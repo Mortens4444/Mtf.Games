@@ -181,17 +181,23 @@ public class F1GameEngine(IGameContext? gameContext) : GameEngineBase(gameContex
                 continue;
             }
 
-            var roadSegment = GetRoadSegmentAtCarPosition(opponent);
+            // Look ahead to anticipate upcoming curves.
+            var steeringSegment = GetRoadSegmentAtDistance(
+                opponent.DistanceTraveled + 6);
 
-            if (roadSegment != null)
+            if (steeringSegment != null)
             {
-                opponent.UpdateAI(roadSegment);
+                opponent.UpdateAI(steeringSegment);
+            }
 
-                if (!roadSegment.IsCarOnRoad(opponent.X, opponent.Width))
-                {
-                    opponents.RemoveAt(i);
-                    continue;
-                }
+            // Check the actual road position after steering.
+            var currentSegment = GetRoadSegmentAtCarPosition(opponent);
+
+            if (currentSegment != null &&
+                !currentSegment.IsCarOnRoad(opponent.X, opponent.Width))
+            {
+                opponents.RemoveAt(i);
+                continue;
             }
 
             if (playerCar.CollidesWith(opponent))
@@ -254,8 +260,7 @@ public class F1GameEngine(IGameContext? gameContext) : GameEngineBase(gameContex
         float spawnDistance = playerCar.DistanceTraveled +
             Random.Shared.Next(MinTrafficSpawnDistance, MaxTrafficSpawnDistance + 1);
 
-        var roadSegment = roadAhead.MinBy(segment =>
-            Math.Abs(segment.Distance - spawnDistance));
+        var roadSegment = GetRoadSegmentAtDistance(spawnDistance);
 
         if (roadSegment == null)
         {
@@ -265,43 +270,57 @@ public class F1GameEngine(IGameContext? gameContext) : GameEngineBase(gameContex
         int roadLeft = roadSegment.CenterX - roadSegment.Width / 2;
         int roadRight = roadSegment.CenterX + roadSegment.Width / 2;
 
-        int[] candidatePositions =
-        [
-            roadLeft + 3,
-        roadSegment.CenterX - F1Car.CarWidth / 2,
-        roadRight - F1Car.CarWidth - 3
-        ];
+        int minX = roadLeft + 3;
+        int maxX = roadRight - F1Car.CarWidth - 3;
 
-        var availablePositions = candidatePositions
-            .Distinct()
-            .Where(x => roadSegment.IsCarOnRoad(x, F1Car.CarWidth))
-            .Where(x =>
-                x + F1Car.CarWidth + 2 <= playerCar.X ||
-                x >= playerCar.X + playerCar.Width + 2)
-            .Where(x => !opponents.Any(car =>
-                Math.Abs(car.DistanceTraveled - spawnDistance) < 15 &&
-                x < car.X + car.Width + 3 &&
-                x + F1Car.CarWidth + 3 > car.X))
-            .ToArray();
-
-        if (availablePositions.Length == 0)
+        if (maxX < minX)
         {
             return;
         }
 
-        int selectedX = availablePositions[
-            Random.Shared.Next(availablePositions.Length)];
+        // Three possible lanes, relative to the future road position.
+        int[] lanes =
+        [
+            minX,
+        (minX + maxX) / 2,
+        maxX
+        ];
 
-        var car = new F1Car(
-            selectedX,
-            isAI: true,
-            initialDistance: spawnDistance);
+        // Randomize the starting lane.
+        int firstLane = Random.Shared.Next(lanes.Length);
 
-        car.SetScreenY(
-            PlayerScreenY +
-            (int)Math.Round(playerCar.DistanceTraveled - car.DistanceTraveled));
+        for (int i = 0; i < lanes.Length; i++)
+        {
+            int x = lanes[(firstLane + i) % lanes.Length];
 
-        opponents.Add(car);
+            bool overlapsAnotherCar = opponents.Any(car =>
+                Math.Abs(car.DistanceTraveled - spawnDistance) < 18 &&
+                x < car.X + car.Width + 3 &&
+                x + F1Car.CarWidth + 3 > car.X);
+
+            if (overlapsAnotherCar)
+            {
+                continue;
+            }
+
+            var car = new F1Car(
+                x,
+                isAI: true,
+                initialDistance: spawnDistance);
+
+            car.SetScreenY(
+                PlayerScreenY +
+                (int)Math.Round(playerCar.DistanceTraveled - car.DistanceTraveled));
+
+            opponents.Add(car);
+            return;
+        }
+    }
+
+    private RoadSegment? GetRoadSegmentAtDistance(float distance)
+    {
+        return roadAhead.MinBy(segment =>
+            Math.Abs(segment.Distance - distance));
     }
 
     private RoadSegment? GetRoadSegmentAtCarPosition(F1Car car)

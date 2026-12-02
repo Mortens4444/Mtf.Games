@@ -61,7 +61,7 @@ public class RoadGenerator
 
         if (turnDirection != 0)
         {
-            currentCenterX += turnDirection * 3;
+            currentCenterX += turnDirection;
         }
 
         int minCenter = currentWidth / 2;
@@ -72,11 +72,11 @@ public class RoadGenerator
         {
             if (turnDirection == 0)
             {
-                currentWidth = Math.Min(MaxRoadWidth, currentWidth + 2);
+                currentWidth = Math.Min(MaxRoadWidth, currentWidth + 1);
             }
             else
             {
-                currentWidth = Math.Max(MinRoadWidth, currentWidth - 2);
+                currentWidth = Math.Max(MinRoadWidth, currentWidth - 1);
             }
         }
 

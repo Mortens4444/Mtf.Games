@@ -8,6 +8,8 @@ namespace Mtf.Games.F1;
 /// </summary>
 public class F1Car
 {
+    private readonly float aiLaneBias;
+
     public const int CarWidth = 8;
 
     /// <summary>
@@ -54,6 +56,10 @@ public class F1Car
             ? 0.80f + Random.Shared.NextSingle() * 0.15f
             : 1.0f;
 
+        aiLaneBias = isAI
+            ? Random.Shared.NextSingle() * 0.6f - 0.3f
+            : 0f;
+
         IsAI = isAI;
         DistanceTraveled = initialDistance;
     }
@@ -79,25 +85,35 @@ public class F1Car
             return;
         }
 
-        int minX = targetSegment.CenterX - targetSegment.Width / 2 + 2;
-        int maxX = targetSegment.CenterX + targetSegment.Width / 2 - Width - 2;
+        const int roadMargin = 3;
+        const int maxSteeringPerFrame = 2;
 
-        if (maxX < minX)
+        int roadLeft = targetSegment.CenterX -
+            targetSegment.Width / 2 + roadMargin;
+
+        int roadRight = targetSegment.CenterX +
+            targetSegment.Width / 2 - Width - roadMargin;
+
+        if (roadRight < roadLeft)
         {
             return;
         }
 
-        // Keep the car inside the road without randomly changing lanes.
-        if (X < minX)
-        {
-            X = Math.Min(minX, X + 1);
-        }
-        else if (X > maxX)
-        {
-            X = Math.Max(maxX, X - 1);
-        }
+        int availableWidth = roadRight - roadLeft;
+
+        int targetX = roadLeft + (int)Math.Round(
+            availableWidth * (0.5f + aiLaneBias));
+
+        int difference = targetX - X;
+
+        X += Math.Clamp(
+            difference,
+            -maxSteeringPerFrame,
+            maxSteeringPerFrame);
+
+        X = Math.Clamp(X, roadLeft, roadRight);
     }
-    
+
     /// <summary>
     /// Checks if this car collides with another car
     /// </summary>
