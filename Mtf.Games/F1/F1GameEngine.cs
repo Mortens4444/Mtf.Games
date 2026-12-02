@@ -12,6 +12,7 @@ public class F1GameEngine : GameEngineBase
     private const int ScreenWidth = 100;
     private const int PlayerStartX = 46; // Near center
     private const int NumOpponents = 3;
+    private const int CountdownFrames = 30; // Frames per countdown number (30 fps = 1 second)
 
     private RoadGenerator roadGenerator = null!;
     private List<RoadSegment> roadAhead = null!;
@@ -19,6 +20,8 @@ public class F1GameEngine : GameEngineBase
     private List<F1Car> opponents = null!;
     private int totalDistance;
     private int playerPosition; // 1 = 1st place, 4 = 4th place
+    private int countdownFramesRemaining; // Frames until next countdown number
+    private int currentCountdown; // 0 = not started, 1 = "1", 2 = "2", 3 = "3", 4 = "Go", 5 = racing
 
     public F1GameEngine(IGameContext? gameContext) : base(gameContext)
     {
@@ -46,6 +49,8 @@ public class F1GameEngine : GameEngineBase
         totalDistance = 0;
         inGame = true;
         message = string.Empty;
+        currentCountdown = 3; // Start showing "3"
+        countdownFramesRemaining = CountdownFrames;
     }
 
     public override IButtonStates? GameMoment()
@@ -61,6 +66,27 @@ public class F1GameEngine : GameEngineBase
             return null;
         }
 
+        // Handle countdown
+        if (currentCountdown <= 4)
+        {
+            countdownFramesRemaining--;
+            if (countdownFramesRemaining <= 0)
+            {
+                currentCountdown--;
+                countdownFramesRemaining = CountdownFrames;
+
+                if (currentCountdown < 0)
+                {
+                    currentCountdown = 5; // Start racing
+                }
+            }
+
+            // Draw countdown and return early (no game logic during countdown)
+            DrawCountdown();
+            return buttonStates;
+        }
+
+        // Only process game logic after countdown is done
         // Handle player input (steering)
         if (buttonStates.IsLeftButtonPressed())
         {
@@ -215,5 +241,61 @@ public class F1GameEngine : GameEngineBase
 
         gameContext.DrawBox(screenX, screenY, car.Width, car.Height, true, color);
         gameContext.DrawBox(screenX, screenY, car.Width, car.Height, false, Color.Black);
+    }
+
+    private void DrawCountdown()
+    {
+        // Draw road during countdown
+        int roadStartY = 5;
+        int roadLineHeight = 4;
+
+        for (int i = roadAhead.Count - 1; i >= 0; i--)
+        {
+            if (i < 0)
+                break;
+
+            var segment = roadAhead[i];
+            int segmentDistance = segment.Distance;
+            int relativeDistance = segmentDistance - (totalDistance - 80);
+
+            if (relativeDistance < 0 || relativeDistance > 100)
+                continue;
+
+            int screenY = 95 - relativeDistance;
+            int roadLeft = segment.CenterX - segment.Width / 2;
+            int roadRight = segment.CenterX + segment.Width / 2;
+
+            gameContext.DrawBox(0, screenY, roadLeft, roadLineHeight, true, Color.DarkGreen);
+            gameContext.DrawBox(roadRight, screenY, ScreenWidth - roadRight, roadLineHeight, true, Color.DarkGreen);
+            gameContext.DrawBox(roadLeft, screenY, segment.Width, roadLineHeight, true, Color.Gray);
+
+            if ((segmentDistance / 5) % 2 == 0)
+            {
+                gameContext.DrawBox(segment.CenterX - 1, screenY, 2, roadLineHeight, true, Color.Yellow);
+            }
+        }
+
+        // Draw cars during countdown
+        foreach (var opponent in opponents)
+        {
+            DrawCar(opponent);
+        }
+        DrawCar(playerCar);
+
+        // Display large countdown text in center
+        string countdownText = currentCountdown switch
+        {
+            3 => "3",
+            2 => "2",
+            1 => "1",
+            0 => "GO!",
+            _ => ""
+        };
+
+        if (!string.IsNullOrEmpty(countdownText))
+        {
+            var countdownMsg = new TextPrimitive(new PointPrimitive(40, 45), countdownText);
+            gameContext.Draw(countdownMsg, Color.Red);
+        }
     }
 }
