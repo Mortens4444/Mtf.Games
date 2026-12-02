@@ -1,4 +1,3 @@
-using Mtf.Drawing;
 using Mtf.Drawing.Render;
 using Mtf.Games.General;
 using Mtf.Games.General.Arcade;
@@ -7,11 +6,29 @@ using System.Drawing;
 
 namespace Mtf.Games.F1;
 
-public class F1GameEngine : GameEngineBase
+public class F1GameEngine(IGameContext? gameContext) : GameEngineBase(gameContext)
 {
-    private const int ScreenWidth = 100;
+    private const int MaxTrafficCars = 3;
+    private const int MinTrafficSpawnDistance = 50;
+    private const int MaxTrafficSpawnDistance = 65;
+    private const int MinTrafficSpawnInterval = 90;
+    private const int MaxTrafficSpawnInterval = 150;
+    private const float BasePlayerSpeed = 1.0f;
+    private const float MinPlayerSpeed = 0.5f;
+    private const float MaxPlayerSpeed = 1.65f;
+    private const float Acceleration = 0.02f;
+    private const float Braking = 0.03f;
+    private const float SpeedRecovery = 0.025f;
+
+    private int trafficSpawnCountdown;
+
+    public const int PlayerScreenY = 70;
+    private const int WorldWidth = 100;
+    private const int WorldHeight = 100;
+   
+    private const int RoadBehind = 60;
+    private const int RoadAhead = 70;
     private const int PlayerStartX = 46; // Near center
-    private const int NumOpponents = 3;
     private const int CountdownFrames = 30; // Frames per countdown number (30 fps = 1 second)
 
     private RoadGenerator roadGenerator = null!;
@@ -23,28 +40,20 @@ public class F1GameEngine : GameEngineBase
     private int countdownFramesRemaining; // Frames until next countdown number
     private int currentCountdown; // 0 = not started, 1 = "1", 2 = "2", 3 = "3", 4 = "Go", 5 = racing
 
-    public F1GameEngine(IGameContext? gameContext) : base(gameContext)
-    {
-    }
-
     protected override void StartNewGame()
     {
         roadGenerator = new RoadGenerator();
-        roadAhead = new List<RoadSegment>();
+        roadAhead = [];
 
         // Generate initial road ahead
-        for (int i = 0; i < 20; i++)
+        for (int distance = -RoadBehind; distance <= RoadAhead; distance++)
         {
-            roadAhead.Add(roadGenerator.GenerateNextSegment(i));
+            roadAhead.Add(roadGenerator.GenerateNextSegment(distance));
         }
 
         playerCar = new F1Car(PlayerStartX, isAI: false);
-        opponents = new List<F1Car>();
-
-        // Create opponent cars at different X positions
-        opponents.Add(new F1Car(35, isAI: true));
-        opponents.Add(new F1Car(50, isAI: true));
-        opponents.Add(new F1Car(65, isAI: true));
+        opponents = [];
+        trafficSpawnCountdown = Random.Shared.Next(30, 46);
 
         totalDistance = 0;
         inGame = true;
@@ -92,46 +101,29 @@ public class F1GameEngine : GameEngineBase
         {
             playerCar.X = Math.Max(0, playerCar.X - 3);
         }
+
         if (buttonStates.IsRightButtonPressed())
         {
-            playerCar.X = Math.Min(ScreenWidth - playerCar.Width, playerCar.X + 3);
+            playerCar.X = Math.Min(WorldWidth - playerCar.Width, playerCar.X + 3);
         }
 
-        // Update player car
+        UpdatePlayerSpeed(buttonStates);
         playerCar.UpdatePosition();
-        totalDistance = playerCar.DistanceTraveled + (70 - playerCar.Y);
+        playerCar.SetScreenY(PlayerScreenY);
+        totalDistance = (int)playerCar.DistanceTraveled;
+        UpdateRoad();
 
-        // Check collision with road
         var playerRoadSegment = GetRoadSegmentAtCarPosition(playerCar);
-        if (playerRoadSegment != null && !playerRoadSegment.IsCarOnRoad(playerCar.X, playerCar.Width))
+        if (playerRoadSegment != null &&
+            !playerRoadSegment.IsCarOnRoad(playerCar.X, playerCar.Width))
         {
             Lost();
             return null;
         }
 
-        // Update opponents
-        foreach (var opponent in opponents)
+        if (!UpdateTraffic())
         {
-            opponent.UpdatePosition();
-            var oppRoadSegment = GetRoadSegmentAtCarPosition(opponent);
-            if (oppRoadSegment != null)
-            {
-                opponent.UpdateAI(oppRoadSegment);
-            }
-
-            // Check if opponent went off road (they crash too)
-            if (oppRoadSegment != null && !oppRoadSegment.IsCarOnRoad(opponent.X, opponent.Width))
-            {
-                opponents.Remove(opponent);
-                break; // Modify list during iteration, so break
-            }
-
-            // Check collision between player and opponent
-            if (playerCar.CollidesWith(opponent))
-            {
-                Lost();
-                return null;
-            }
+            return null;
         }
 
         // Check if player lapped (very advanced player)
@@ -139,18 +131,6 @@ public class F1GameEngine : GameEngineBase
         {
             Won();
             return null;
-        }
-
-        // Generate new road segments as needed
-        while (roadAhead.Count < 30)
-        {
-            roadAhead.Add(roadGenerator.GenerateNextSegment(totalDistance + roadAhead.Count));
-        }
-
-        // Remove road segments that are behind the camera
-        while (roadAhead.Count > 0 && roadAhead[0].Distance < totalDistance - 5)
-        {
-            roadAhead.RemoveAt(0);
         }
 
         // Calculate player position
@@ -162,140 +142,266 @@ public class F1GameEngine : GameEngineBase
         return buttonStates;
     }
 
+    private float RenderScale => Math.Min(
+        gameContext.ScreenWidth / (float)WorldWidth,
+        gameContext.ScreenHeight / (float)WorldHeight);
+
+    private float OffsetX => (gameContext.ScreenWidth - WorldWidth * RenderScale) / 2f;
+    private float OffsetY => (gameContext.ScreenHeight - WorldHeight * RenderScale) / 2f;
+
+    private int MapX(int x) => (int)Math.Round(OffsetX + x * RenderScale);
+    private int MapY(int y) => (int)Math.Round(OffsetY + y * RenderScale);
+
+    private void DrawWorldBox(int x, int y, int width, int height, bool fill, Color color)
+    {
+        int screenX = MapX(x);
+        int screenY = MapY(y);
+        int screenWidth = MapX(x + width) - screenX;
+        int screenHeight = MapY(y + height) - screenY;
+
+        gameContext.DrawBox(screenX, screenY, screenWidth, screenHeight, fill, color);
+    }
+
+    private bool UpdateTraffic()
+    {
+        for (int i = opponents.Count - 1; i >= 0; i--)
+        {
+            var opponent = opponents[i];
+            opponent.UpdatePosition();
+
+            int screenY = PlayerScreenY +
+                (int)Math.Round(playerCar.DistanceTraveled - opponent.DistanceTraveled);
+
+            opponent.SetScreenY(screenY);
+
+            // Remove cars that have left the visible area.
+            if (screenY > WorldHeight + 45 || screenY + opponent.Height < 0)
+            {
+                opponents.RemoveAt(i);
+                continue;
+            }
+
+            var roadSegment = GetRoadSegmentAtCarPosition(opponent);
+
+            if (roadSegment != null)
+            {
+                opponent.UpdateAI(roadSegment);
+
+                if (!roadSegment.IsCarOnRoad(opponent.X, opponent.Width))
+                {
+                    opponents.RemoveAt(i);
+                    continue;
+                }
+            }
+
+            if (playerCar.CollidesWith(opponent))
+            {
+                Lost();
+                return false;
+            }
+        }
+
+        trafficSpawnCountdown--;
+
+        if (trafficSpawnCountdown <= 0)
+        {
+            TrySpawnTrafficCar();
+            trafficSpawnCountdown = Random.Shared.Next(
+                MinTrafficSpawnInterval,
+                MaxTrafficSpawnInterval + 1);
+        }
+
+        return true;
+    }
+
+    private void UpdatePlayerSpeed(IButtonStates buttonStates)
+    {
+        if (buttonStates.IsUpButtonPressed() &&
+            !buttonStates.IsDownButtonPressed())
+        {
+            playerCar.Speed = Math.Min(
+                MaxPlayerSpeed,
+                playerCar.Speed + Acceleration);
+        }
+        else if (buttonStates.IsDownButtonPressed() &&
+                 !buttonStates.IsUpButtonPressed())
+        {
+            playerCar.Speed = Math.Max(
+                MinPlayerSpeed,
+                playerCar.Speed - Braking);
+        }
+        else if (playerCar.Speed > BasePlayerSpeed)
+        {
+            playerCar.Speed = Math.Max(
+                BasePlayerSpeed,
+                playerCar.Speed - SpeedRecovery);
+        }
+        else if (playerCar.Speed < BasePlayerSpeed)
+        {
+            playerCar.Speed = Math.Min(
+                BasePlayerSpeed,
+                playerCar.Speed + SpeedRecovery);
+        }
+    }
+
+    private void TrySpawnTrafficCar()
+    {
+        if (opponents.Count >= MaxTrafficCars)
+        {
+            return;
+        }
+
+        float spawnDistance = playerCar.DistanceTraveled +
+            Random.Shared.Next(MinTrafficSpawnDistance, MaxTrafficSpawnDistance + 1);
+
+        var roadSegment = roadAhead.MinBy(segment =>
+            Math.Abs(segment.Distance - spawnDistance));
+
+        if (roadSegment == null)
+        {
+            return;
+        }
+
+        int roadLeft = roadSegment.CenterX - roadSegment.Width / 2;
+        int roadRight = roadSegment.CenterX + roadSegment.Width / 2;
+
+        int[] candidatePositions =
+        [
+            roadLeft + 3,
+        roadSegment.CenterX - F1Car.CarWidth / 2,
+        roadRight - F1Car.CarWidth - 3
+        ];
+
+        var availablePositions = candidatePositions
+            .Distinct()
+            .Where(x => roadSegment.IsCarOnRoad(x, F1Car.CarWidth))
+            .Where(x =>
+                x + F1Car.CarWidth + 2 <= playerCar.X ||
+                x >= playerCar.X + playerCar.Width + 2)
+            .Where(x => !opponents.Any(car =>
+                Math.Abs(car.DistanceTraveled - spawnDistance) < 15 &&
+                x < car.X + car.Width + 3 &&
+                x + F1Car.CarWidth + 3 > car.X))
+            .ToArray();
+
+        if (availablePositions.Length == 0)
+        {
+            return;
+        }
+
+        int selectedX = availablePositions[
+            Random.Shared.Next(availablePositions.Length)];
+
+        var car = new F1Car(
+            selectedX,
+            isAI: true,
+            initialDistance: spawnDistance);
+
+        car.SetScreenY(
+            PlayerScreenY +
+            (int)Math.Round(playerCar.DistanceTraveled - car.DistanceTraveled));
+
+        opponents.Add(car);
+    }
+
     private RoadSegment? GetRoadSegmentAtCarPosition(F1Car car)
     {
-        // Car is at Y=70, so find the corresponding road segment
-        // Road is scrolled, so we need to find the segment that aligns with the car
-        return roadAhead.FirstOrDefault(s => s.Distance >= totalDistance - 5 && s.Distance <= totalDistance + 5);
+        return roadAhead.MinBy(segment => Math.Abs(segment.Distance - car.DistanceTraveled));
     }
 
     private void CalculatePlayerPosition()
     {
-        playerPosition = 1; // Player starts as 1st
-        foreach (var opponent in opponents)
-        {
-            if (opponent.DistanceTraveled + (70 - opponent.Y) > totalDistance)
-            {
-                playerPosition++;
-            }
-        }
-    }
-
-    private void DrawGame()
-    {
-        // Draw road from back to front for proper layering
-        int roadStartY = 5;
-        int roadLineHeight = 4;
-
-        // Draw road segments
-        for (int i = roadAhead.Count - 1; i >= 0; i--)
-        {
-            if (i < 0)
-                break;
-
-            var segment = roadAhead[i];
-            int segmentDistance = segment.Distance;
-            int relativeDistance = segmentDistance - (totalDistance - 80);
-
-            if (relativeDistance < 0 || relativeDistance > 100)
-                continue;
-
-            int screenY = 95 - relativeDistance; // Convert to screen coordinates
-            int roadLeft = segment.CenterX - segment.Width / 2;
-            int roadRight = segment.CenterX + segment.Width / 2;
-
-            // Draw grass (off-road)
-            gameContext.DrawBox(0, screenY, roadLeft, roadLineHeight, true, Color.DarkGreen);
-            gameContext.DrawBox(roadRight, screenY, ScreenWidth - roadRight, roadLineHeight, true, Color.DarkGreen);
-
-            // Draw road
-            gameContext.DrawBox(roadLeft, screenY, segment.Width, roadLineHeight, true, Color.Gray);
-
-            // Draw road markings
-            if ((segmentDistance / 5) % 2 == 0)
-            {
-                gameContext.DrawBox(segment.CenterX - 1, screenY, 2, roadLineHeight, true, Color.Yellow);
-            }
-        }
-
-        // Draw opponent cars
-        foreach (var opponent in opponents)
-        {
-            DrawCar(opponent);
-        }
-
-        // Draw player car (on top)
-        DrawCar(playerCar);
-
-        // Draw HUD
-        var hudText = new TextPrimitive(new PointPrimitive(2, 2),
-            $"Pos: {playerPosition}/4  Dist: {totalDistance}");
-        gameContext.Draw(hudText, Color.Black);
+        playerPosition = 1 + opponents.Count(opponent =>
+            opponent.DistanceTraveled > playerCar.DistanceTraveled);
     }
 
     private void DrawCar(F1Car car)
     {
-        int screenX = car.X;
-        int screenY = car.Y;
         var color = car.GetColor();
 
-        gameContext.DrawBox(screenX, screenY, car.Width, car.Height, true, color);
-        gameContext.DrawBox(screenX, screenY, car.Width, car.Height, false, Color.Black);
+        DrawWorldBox(car.X, car.Y, car.Width, car.Height, true, color);
+        DrawWorldBox(car.X, car.Y, car.Width, car.Height, false, Color.Black);
+    }
+
+    private void DrawGame()
+    {
+        DrawScene();
+
+        var hudText = new TextPrimitive(
+            new PointPrimitive(2, 2),
+            $"Pos: {playerPosition}/{opponents.Count + 1}  " +
+            $"Speed: {playerCar.Speed:0.00}  " +
+            $"Dist: {totalDistance}");
+
+        gameContext.Draw(hudText, Color.Black);
     }
 
     private void DrawCountdown()
     {
-        // Draw road during countdown
-        int roadStartY = 5;
-        int roadLineHeight = 4;
+        DrawScene();
 
-        for (int i = roadAhead.Count - 1; i >= 0; i--)
-        {
-            if (i < 0)
-                break;
-
-            var segment = roadAhead[i];
-            int segmentDistance = segment.Distance;
-            int relativeDistance = segmentDistance - (totalDistance - 80);
-
-            if (relativeDistance < 0 || relativeDistance > 100)
-                continue;
-
-            int screenY = 95 - relativeDistance;
-            int roadLeft = segment.CenterX - segment.Width / 2;
-            int roadRight = segment.CenterX + segment.Width / 2;
-
-            gameContext.DrawBox(0, screenY, roadLeft, roadLineHeight, true, Color.DarkGreen);
-            gameContext.DrawBox(roadRight, screenY, ScreenWidth - roadRight, roadLineHeight, true, Color.DarkGreen);
-            gameContext.DrawBox(roadLeft, screenY, segment.Width, roadLineHeight, true, Color.Gray);
-
-            if ((segmentDistance / 5) % 2 == 0)
-            {
-                gameContext.DrawBox(segment.CenterX - 1, screenY, 2, roadLineHeight, true, Color.Yellow);
-            }
-        }
-
-        // Draw cars during countdown
-        foreach (var opponent in opponents)
-        {
-            DrawCar(opponent);
-        }
-        DrawCar(playerCar);
-
-        // Display large countdown text in center
         string countdownText = currentCountdown switch
         {
             3 => "3",
             2 => "2",
             1 => "1",
             0 => "GO!",
-            _ => ""
+            _ => String.Empty
         };
+        var countdownMsg = new TextPrimitive(new PointPrimitive(40, 45), countdownText);
+        gameContext.Draw(countdownMsg, Color.Red);
+    }
 
-        if (!string.IsNullOrEmpty(countdownText))
+    private void DrawScene()
+    {
+        const int roadLineHeight = 1;
+
+        for (int i = roadAhead.Count - 1; i >= 0; i--)
         {
-            var countdownMsg = new TextPrimitive(new PointPrimitive(40, 45), countdownText);
-            gameContext.Draw(countdownMsg, Color.Red);
+            var segment = roadAhead[i];
+
+            int screenY = PlayerScreenY + totalDistance - segment.Distance;
+
+            if (screenY < 0 || screenY >= WorldHeight)
+            {
+                continue;
+            }
+
+            int halfWidth = segment.Width / 2;
+            int roadLeft = segment.CenterX - halfWidth;
+            int roadRight = segment.CenterX + halfWidth;
+
+            DrawWorldBox(0, screenY, roadLeft, roadLineHeight, true, Color.DarkGreen);
+            DrawWorldBox(roadRight, screenY, WorldWidth - roadRight, roadLineHeight, true, Color.DarkGreen);
+            DrawWorldBox(roadLeft, screenY, segment.Width, roadLineHeight, true, Color.Gray);
+
+            if ((segment.Distance / 5) % 2 == 0)
+            {
+                DrawWorldBox(segment.CenterX - 1, screenY, 2, roadLineHeight, true, Color.Yellow);
+            }
+        }
+
+        foreach (var opponent in opponents)
+        {
+            DrawCar(opponent);
+        }
+
+        DrawCar(playerCar);
+    }
+
+    private void UpdateRoad()
+    {
+        while (roadAhead.Count > 0 &&
+               roadAhead[0].Distance < totalDistance - RoadBehind)
+        {
+            roadAhead.RemoveAt(0);
+        }
+
+        while (roadAhead.Count > 0 &&
+               roadAhead[^1].Distance < totalDistance + RoadAhead)
+        {
+            int nextDistance = roadAhead[^1].Distance + 1;
+            roadAhead.Add(roadGenerator.GenerateNextSegment(nextDistance));
         }
     }
 }

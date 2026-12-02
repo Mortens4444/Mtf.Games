@@ -6,6 +6,7 @@ namespace Mtf.Games.F1;
 /// </summary>
 public class RoadGenerator
 {
+    private const int InitialStraightDistance = 20;
     private const int MinRoadWidth = 40;
     private const int MaxRoadWidth = 80;
     private const int ScreenWidth = 100;
@@ -30,47 +31,53 @@ public class RoadGenerator
     /// </summary>
     public RoadSegment GenerateNextSegment(int distance)
     {
-        // Handle turn countdown
-        if (turnCountdown > 0)
+        bool initialStraight = distance <= InitialStraightDistance;
+
+        if (initialStraight)
+        {
+            turnDirection = 0;
+            turnCountdown = 0;
+        }
+        else if (turnCountdown > 0)
         {
             turnCountdown--;
         }
         else
         {
-            // Randomly decide on a new turn
             int rand = random.Next(100);
-            if (rand < 30) // 30% chance of a directional turn
+
+            if (rand < 30)
             {
-                turnDirection = random.Next(3) - 1; // -1, 0, or 1
+                turnDirection = random.Next(3) - 1;
                 bool isSoftTurn = random.Next(100) < 60;
-                turnCountdown = isSoftTurn ? 15 : 8; // Soft turns last longer
+                turnCountdown = isSoftTurn ? 15 : 8;
             }
             else
             {
-                turnDirection = 0; // Straight for a while
+                turnDirection = 0;
                 turnCountdown = random.Next(8, 20);
             }
         }
 
-        // Apply turn to center X
         if (turnDirection != 0)
         {
-            currentCenterX += turnDirection * 3; // 3 units per turn step
+            currentCenterX += turnDirection * 3;
         }
 
-        // Keep road within screen bounds
         int minCenter = currentWidth / 2;
         int maxCenter = ScreenWidth - currentWidth / 2;
-        currentCenterX = Math.Max(minCenter, Math.Min(maxCenter, currentCenterX));
+        currentCenterX = Math.Clamp(currentCenterX, minCenter, maxCenter);
 
-        // Occasionally change road width (narrower on turns, wider on straights)
-        if (turnDirection == 0)
+        if (!initialStraight)
         {
-            currentWidth = Math.Min(MaxRoadWidth, currentWidth + 2);
-        }
-        else
-        {
-            currentWidth = Math.Max(MinRoadWidth, currentWidth - 2);
+            if (turnDirection == 0)
+            {
+                currentWidth = Math.Min(MaxRoadWidth, currentWidth + 2);
+            }
+            else
+            {
+                currentWidth = Math.Max(MinRoadWidth, currentWidth - 2);
+            }
         }
 
         return new RoadSegment(currentCenterX, currentWidth, distance);

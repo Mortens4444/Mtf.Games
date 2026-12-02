@@ -137,14 +137,16 @@ public class F1CarTests
     }
 
     [Test]
-    public void UpdatePosition_MovesCarUp()
+    public void UpdatePosition_IncreasesDistanceWithoutChangingScreenY()
     {
         var car = new F1Car(50, isAI: false);
+        float initialDistance = car.DistanceTraveled;
         int initialY = car.Y;
 
         car.UpdatePosition();
 
-        Assert.That(car.Y, Is.LessThan(initialY));
+        Assert.That(car.DistanceTraveled, Is.GreaterThan(initialDistance));
+        Assert.That(car.Y, Is.EqualTo(initialY));
     }
 
     [Test]
