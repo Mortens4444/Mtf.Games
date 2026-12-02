@@ -45,7 +45,7 @@ public class F1GameEngine : GameEngineBase
 
         totalDistance = 0;
         inGame = true;
-        message = GameOver;
+        message = string.Empty;
     }
 
     public override IButtonStates? GameMoment()
