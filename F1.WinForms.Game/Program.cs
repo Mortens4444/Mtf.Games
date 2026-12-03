@@ -12,6 +12,6 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new F1GameForm("Mtf F1 Racing", context => new F1GameEngine(context)));
+        Application.Run(new F1GameForm("Mtf F1 Racing", context => new F1GameEngine(context, F1CameraMode.Chase)));
     }
 }
