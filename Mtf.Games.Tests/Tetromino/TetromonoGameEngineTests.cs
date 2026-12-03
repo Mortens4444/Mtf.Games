@@ -49,20 +49,20 @@ public class TetromoniGridTests
     }
 
     [Test]
-    public void ClearLines_CompleteLine_ClearsAndReturnsOne()
+    public void ClearLines_CompleteLines_ClearsAndReturnsTwo()
     {
         var grid = new TetromoniGrid();
 
-        // Fill bottom row (row 19)
-        for (int x = 0; x < grid.GridWidth; x++)
+        // Fill the bottom two rows using five O pieces.
+        for (int x = -1; x < 9; x += 2)
         {
-            var piece = new TetromonoPiece(PieceType.O, x, 19);
+            var piece = new TetromonoPiece(PieceType.O, x, 18);
             grid.PlacePiece(piece);
         }
 
         int cleared = grid.ClearLines();
 
-        Assert.That(cleared, Is.GreaterThanOrEqualTo(1));
+        Assert.That(cleared, Is.EqualTo(2));
     }
 
     [Test]
