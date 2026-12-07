@@ -1,44 +1,67 @@
 namespace Mtf.Games.F1;
 
 /// <summary>
-/// Represents a segment of road at a given Y position on the screen.
-/// The road has a center line position and width for steering challenge.
+/// A short piece of the track at a given distance. X positions are lateral positions in the same units as the cars.
+/// The curve bends the road on the screen and pushes the cars to the outside of the corner.
 /// </summary>
 public class RoadSegment
 {
-    /// <summary>
-    /// The X position of the center of the road (0-100, where 50 is center screen)
-    /// </summary>
-    public int CenterX { get; set; }
-
-    /// <summary>
-    /// The width of the road in game units. Narrower road = harder to navigate.
-    /// </summary>
-    public int Width { get; set; }
-
-    /// <summary>
-    /// Distance scrolled so far (used for scoring)
-    /// </summary>
-    public int Distance { get; set; }
-
-    public RoadSegment(int centerX, int width, int distance)
+    public RoadSegment(
+        int centerX,
+        float width,
+        int distance,
+        float curve = 0f,
+        IReadOnlyList<RoadsideTree>? trees = null,
+        IReadOnlyList<RoadHazard>? hazards = null)
     {
         CenterX = centerX;
         Width = width;
         Distance = distance;
+        Curve = curve;
+        Trees = trees ?? [];
+        Hazards = hazards ?? [];
     }
+
+    /// <summary>
+    /// The lateral position of the center of the road (0-100, where 50 is the middle of the world).
+    /// </summary>
+    public int CenterX { get; set; }
+
+    /// <summary>
+    /// The width of the road in game units, the curbs included. Narrower road = harder to navigate.
+    /// </summary>
+    public float Width { get; set; }
+
+    /// <summary>
+    /// Distance of the segment from the start line.
+    /// </summary>
+    public int Distance { get; set; }
+
+    /// <summary>
+    /// Curvature of the track: positive turns right, negative turns left, 0 is straight.
+    /// </summary>
+    public float Curve { get; set; }
+
+    /// <summary>
+    /// Trees beside this piece of the road.
+    /// </summary>
+    public IReadOnlyList<RoadsideTree> Trees { get; }
+
+    /// <summary>
+    /// Oil slicks and potholes on this piece of the road.
+    /// </summary>
+    public IReadOnlyList<RoadHazard> Hazards { get; }
+
+    public float Left => CenterX - Width / 2f;
+
+    public float Right => CenterX + Width / 2f;
 
     /// <summary>
     /// Checks if a car is within the road boundaries
     /// </summary>
-    public bool IsCarOnRoad(int carX, int carWidth)
+    public bool IsCarOnRoad(float carX, float carWidth)
     {
-        int roadLeft = CenterX - Width / 2;
-        int roadRight = CenterX + Width / 2;
-        int carLeft = carX;
-        int carRight = carX + carWidth;
-
-        return carLeft >= roadLeft && carRight <= roadRight;
+        return carX >= Left && carX + carWidth <= Right;
     }
 
     /// <summary>
@@ -46,18 +69,11 @@ public class RoadSegment
     /// </summary>
     public int GetDistanceToEdge(int carX, int carWidth)
     {
-        int roadLeft = CenterX - Width / 2;
-        int roadRight = CenterX + Width / 2;
-        int carLeft = carX;
-        int carRight = carX + carWidth;
-
-        if (IsCarOnRoad(carX, carWidth))
+        if (!IsCarOnRoad(carX, carWidth))
         {
-            int distToLeftEdge = carLeft - roadLeft;
-            int distToRightEdge = roadRight - carRight;
-            return Math.Min(distToLeftEdge, distToRightEdge);
+            return -1; // Off road
         }
 
-        return -1; // Off road
+        return (int)MathF.Min(carX - Left, Right - (carX + carWidth));
     }
 }
