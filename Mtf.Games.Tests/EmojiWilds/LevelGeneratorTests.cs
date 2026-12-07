@@ -1,4 +1,4 @@
-using EmojiWilds.Console.Game;
+using EmojiWilds;
 
 namespace Mtf.Games.Tests.Wilds;
 

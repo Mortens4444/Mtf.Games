@@ -5,7 +5,7 @@ using Mtf.Games.Interfaces;
 using System.Drawing;
 using System.Text;
 
-namespace Airwolf.Console.Game;
+namespace Mtf.Games.Console;
 
 /// <summary>
 /// Game context of a terminal with 24 bit colors (Windows Terminal, or the console of Windows 10 and later).
@@ -13,7 +13,7 @@ namespace Airwolf.Console.Game;
 /// with the color of the upper pixel on the color of the lower one. So the pixels are square and the
 /// screen is twice as high as the number of the text rows. A text is written into the cells, one character per pixel column.
 /// </summary>
-internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IDisposable
+public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IDisposable
 {
     private const int MinColumns = 40;
     private const int MinRows = 12;
@@ -34,6 +34,7 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
     private (char Character, int Foreground, int Background)[] shown = [];
     private bool repaintAll = true;
     private bool disposed;
+    private int background;
     private int toneIsPlaying;
 
     public ConsoleGameContext()
@@ -66,12 +67,21 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
 
     public int VerticalCenter => ScreenHeight / 2;
 
+    /// <summary>
+    /// The color of the empty screen, black when not set. A game that draws in black, as on a white window, needs white.
+    /// </summary>
+    public Color Background
+    {
+        get => Color.FromArgb(unchecked((int)0xFF000000) | background);
+        init => background = value.ToArgb() & 0xFFFFFF;
+    }
+
     // The window can be resized any time. The size changes only here, between two game moments.
     public void Clear()
     {
         input.BeginMoment();
         FitToWindow();
-        Array.Clear(pixels);
+        Array.Fill(pixels, background);
         Array.Clear(glyphs);
     }
 
@@ -155,7 +165,9 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        DrawText(Math.Max(0, (columns - text.Length) / 2), ScreenHeight / 2 + v2 / 2, text, Color.White.ToArgb());
+        // The text stands out from the empty screen.
+        var color = Background.GetBrightness() > 0.5f ? Color.Black : Color.White;
+        DrawText(Math.Max(0, (columns - text.Length) / 2), ScreenHeight / 2 + v2 / 2, text, color.ToArgb());
     }
 
     // A character is one pixel wide, and a text row is two pixels high. The menu keeps two rows of room around a line of text.
@@ -285,7 +297,7 @@ internal sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, IT
         return upper == lower ? (' ', 0, upper) : (UpperHalf, upper, lower);
     }
 
-    // The empty screen is black: the pixel color has the alpha of its own, and a half transparent color blends into what is there.
+    // The empty screen has the background color: the pixel color has the alpha of its own, and a half transparent color blends into what is there.
     private void SetPixel(int x, int y, int argb)
     {
         if (x < 0 || y < 0 || x >= columns || y >= rows * 2)

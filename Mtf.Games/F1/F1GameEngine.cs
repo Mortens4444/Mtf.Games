@@ -126,6 +126,9 @@ public partial class F1GameEngine : GameEngineBase
         currentCountdown = 3;
         countdownFramesRemaining = CountdownFrames;
         goFramesRemaining = 0;
+
+        // The key that started the race (Enter in a menu) may still be down: only a new press switches the camera.
+        secondaryWasPressed = true;
     }
 
     public override IButtonStates? GameMoment()

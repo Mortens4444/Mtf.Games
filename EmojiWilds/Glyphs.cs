@@ -1,4 +1,4 @@
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// The pictures of the game. A character that is drawn as text by default gets the variation selector 16 (U+FE0F),

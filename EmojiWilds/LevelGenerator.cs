@@ -1,4 +1,4 @@
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// Builds the random map of a level: ponds, buildings, ruins, plants, a locked vault with treasures, the portal,

@@ -1,7 +1,7 @@
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
-/// The colors of the game as 0xRRGGBB values. The terminal gets them as 24 bit colors.
+/// The colors of the game as 0xRRGGBB values, 24 bit colors for the terminal and the window.
 /// </summary>
 internal static class Palette
 {

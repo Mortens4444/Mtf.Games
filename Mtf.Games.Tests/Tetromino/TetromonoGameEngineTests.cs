@@ -1,3 +1,4 @@
+using Mtf.Drawing.Render;
 using Mtf.Games.Tests.Fakes;
 using Mtf.Games.Tetromino;
 using System.Drawing;
@@ -175,5 +176,56 @@ public class TetromonoGameEngineTests
 
         // Game moment should execute without throwing
         Assert.Pass();
+    }
+
+    [Test]
+    public void GameMoment_DrawsTheScoreAboveTheGrid()
+    {
+        var context = CreateContext();
+        var engine = new TetromonoGameEngine(context);
+
+        engine.GameMoment();
+
+        var grid = context.Drawn.OfType<RectanglePrimitive>().First();
+        var score = context.Drawn.OfType<TextPrimitive>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(grid.Rect.X, Is.EqualTo(50f));
+            Assert.That(grid.Rect.Y, Is.EqualTo(50f));
+            Assert.That(grid.Rect.Width, Is.EqualTo(TetromoniGrid.Columns * 20f));
+            Assert.That(grid.Rect.Height, Is.EqualTo(TetromoniGrid.Rows * 20f));
+            Assert.That(score.Layout.Position.X, Is.EqualTo(50f));
+            Assert.That(score.Layout.Position.Y, Is.EqualTo(25f));
+            Assert.That(score.Layout.Text, Does.StartWith("Score: 0"));
+        });
+    }
+
+    [Test]
+    public void GameMoment_OverriddenLayout_FitsASmallScreen()
+    {
+        var context = new FakeGameContext { ScreenWidth = 120, ScreenHeight = 58 };
+        var engine = new SmallScreenEngine(context);
+
+        engine.GameMoment();
+
+        var grid = context.Drawn.OfType<RectanglePrimitive>().First();
+        var score = context.Drawn.OfType<TextPrimitive>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(grid.Rect.Y + grid.Rect.Height, Is.LessThanOrEqualTo(context.ScreenHeight));
+            Assert.That(score.Layout.Position.Y, Is.Zero);
+        });
+    }
+
+    // The layout of the console version: the score on the first text row, cells of two pixels.
+    private sealed class SmallScreenEngine(FakeGameContext context) : TetromonoGameEngine(context)
+    {
+        protected override int CellSize => 2;
+
+        protected override int LeftMargin => 50;
+
+        protected override int TopMargin => 4;
+
+        protected override int ScoreGap => 4;
     }
 }

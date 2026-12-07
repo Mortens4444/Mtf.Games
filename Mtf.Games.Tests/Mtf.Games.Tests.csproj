@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Mtf.Games\Mtf.Games.csproj" />
-    <ProjectReference Include="..\EmojiWilds.Console.Game\EmojiWilds.Console.Game.csproj" />
+    <ProjectReference Include="..\EmojiWilds\EmojiWilds.csproj" />
   </ItemGroup>
 
   <ItemGroup>

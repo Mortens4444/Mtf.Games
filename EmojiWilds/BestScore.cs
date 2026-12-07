@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// The best score, kept in the local application data folder of the user.

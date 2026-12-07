@@ -1,6 +1,6 @@
-using System.Diagnostics;
+using System.Globalization;
 
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 internal enum AppMode
 {
@@ -15,11 +15,12 @@ internal enum AppMode
 }
 
 /// <summary>
-/// The screens of the program and the loop that reads the keys, plays a game moment and draws a frame ten times a second.
+/// The screens of the program. A host (the terminal or a window) passes the pressed keys to <see cref="HandleKey"/>,
+/// calls <see cref="Tick"/> ten times a second and shows the screens it returns.
 /// </summary>
-internal sealed class App(Terminal terminal, Random random)
+internal sealed class App(Random random)
 {
-    private const int TickMilliseconds = 1000 / Game.TicksPerSecond;
+    public const int TickMilliseconds = 1000 / Game.TicksPerSecond;
     private const int MaxQueuedCommands = 4;
 
     // A held key repeats faster than the game moves. The same move is queued only once, so the hero stops when the key is released.
@@ -31,58 +32,51 @@ internal sealed class App(Terminal terminal, Random random)
     private int heroIndex;
     private int frame;
     private int modeFrame;
+    private int columns = 80;
+    private int rows = 25;
     private int bestScore = BestScore.Load();
     private bool newBest;
 
-    public void Run()
+    public bool IsRunning => mode != AppMode.Quit;
+
+    /// <summary>
+    /// The random source of a game: "--seed 42" in the arguments plays the same maps again.
+    /// </summary>
+    public static Random RandomFrom(IReadOnlyList<string> args)
     {
-        var clock = Stopwatch.StartNew();
-        var next = clock.ElapsedMilliseconds;
-        while (mode != AppMode.Quit)
+        ArgumentNullException.ThrowIfNull(args);
+
+        for (var i = 0; i + 1 < args.Count; i++)
         {
-            ReadKeys();
-            if (mode == AppMode.Quit)
+            if (args[i] == "--seed" && int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seed))
             {
-                break;
-            }
-
-            Update();
-            Render();
-            frame++;
-            modeFrame++;
-
-            next += TickMilliseconds;
-            var wait = next - clock.ElapsedMilliseconds;
-            if (wait > 0)
-            {
-                Thread.Sleep((int)wait);
-            }
-            else if (wait < -500)
-            {
-                // The program was stopped (for example by a selection in the window): no hurry to catch up.
-                next = clock.ElapsedMilliseconds;
+                return new Random(seed);
             }
         }
 
-        if (game != null && mode == AppMode.Quit)
-        {
-            SaveBest();
-        }
+        return new Random();
     }
 
-    private void ReadKeys()
+    /// <summary>
+    /// Plays a game moment and draws the screen of the given size: <paramref name="width"/> columns
+    /// (a cell of the map takes two) and <paramref name="height"/> rows.
+    /// </summary>
+    public Screen Tick(int width, int height)
     {
-        for (var i = 0; i < 32 && System.Console.KeyAvailable; i++)
-        {
-            HandleKey(System.Console.ReadKey(intercept: true));
-        }
+        columns = width;
+        rows = height;
+        Update();
+        var screen = Render();
+        frame++;
+        modeFrame++;
+        return screen;
     }
 
-    private void HandleKey(ConsoleKeyInfo key)
+    public void HandleKey(ConsoleKeyInfo key)
     {
         if (key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control))
         {
-            mode = AppMode.Quit;
+            Quit();
             return;
         }
 
@@ -99,7 +93,7 @@ internal sealed class App(Terminal terminal, Random random)
                 }
                 else if (key.Key is ConsoleKey.Escape or ConsoleKey.Q)
                 {
-                    mode = AppMode.Quit;
+                    Quit();
                 }
 
                 break;
@@ -166,11 +160,36 @@ internal sealed class App(Terminal terminal, Random random)
                 }
                 else if (key.Key is ConsoleKey.Escape or ConsoleKey.Q)
                 {
-                    mode = AppMode.Quit;
+                    Quit();
                 }
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Pauses a running game, for example when its window loses the focus.
+    /// </summary>
+    public void Pause()
+    {
+        if (mode == AppMode.Playing)
+        {
+            SetMode(AppMode.Paused);
+        }
+    }
+
+    /// <summary>
+    /// Ends the program. The score of a running game counts for the best score.
+    /// </summary>
+    public void Quit()
+    {
+        if (mode == AppMode.Quit)
+        {
+            return;
+        }
+
+        SaveBest();
+        mode = AppMode.Quit;
     }
 
     private void HandlePlayingKey(ConsoleKeyInfo key)
@@ -209,7 +228,7 @@ internal sealed class App(Terminal terminal, Random random)
 
     private void Update()
     {
-        if (mode != AppMode.Playing || game == null || !Renderer.Fits(terminal.Columns, terminal.Rows, game.Level))
+        if (mode != AppMode.Playing || game == null || !Renderer.Fits(columns, rows, game.Level))
         {
             return;
         }
@@ -226,9 +245,9 @@ internal sealed class App(Terminal terminal, Random random)
         }
     }
 
-    private void Render()
+    private Screen Render()
     {
-        var screen = new Screen(terminal.Columns, terminal.Rows);
+        var screen = new Screen(columns, rows);
         switch (mode)
         {
             case AppMode.Title:
@@ -270,7 +289,7 @@ internal sealed class App(Terminal terminal, Random random)
                 break;
         }
 
-        terminal.Present(screen);
+        return screen;
     }
 
     private void SetMode(AppMode next)
@@ -289,7 +308,7 @@ internal sealed class App(Terminal terminal, Random random)
 
     private void StartGame()
     {
-        var (width, height) = Renderer.MapSizeFor(terminal.Columns, terminal.Rows);
+        var (width, height) = Renderer.MapSizeFor(columns, rows);
         game = new Game(Heroes.All[heroIndex], width, height, random);
         newBest = false;
         SetMode(AppMode.Playing);
@@ -302,7 +321,7 @@ internal sealed class App(Terminal terminal, Random random)
             return;
         }
 
-        var (width, height) = Renderer.MapSizeFor(terminal.Columns, terminal.Rows);
+        var (width, height) = Renderer.MapSizeFor(columns, rows);
         game.NextLevel(width, height);
         SetMode(AppMode.Playing);
     }

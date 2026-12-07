@@ -1,4 +1,4 @@
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 internal enum Direction
 {

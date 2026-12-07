@@ -6,14 +6,14 @@ namespace Mtf.Games.Tetromino;
 /// </summary>
 public class TetromoniGrid
 {
-    private const int Width = 10;
-    private const int Height = 20;
+    public const int Columns = 10;
+    public const int Rows = 20;
 
     // 0 = empty, 1 = filled
-    private readonly byte[,] grid = new byte[Height, Width];
+    private readonly byte[,] grid = new byte[Rows, Columns];
 
-    public int GridWidth => Width;
-    public int GridHeight => Height;
+    public int GridWidth => Columns;
+    public int GridHeight => Rows;
 
     public TetromoniGrid()
     {
@@ -22,9 +22,9 @@ public class TetromoniGrid
 
     public void Clear()
     {
-        for (int y = 0; y < Height; y++)
+        for (int y = 0; y < Rows; y++)
         {
-            for (int x = 0; x < Width; x++)
+            for (int x = 0; x < Columns; x++)
             {
                 grid[y, x] = 0;
             }
@@ -39,7 +39,7 @@ public class TetromoniGrid
             int gridX = piece.X + bx;
             int gridY = piece.Y + by;
 
-            if (gridX < 0 || gridX >= Width || gridY < 0 || gridY >= Height)
+            if (gridX < 0 || gridX >= Columns || gridY < 0 || gridY >= Rows)
             {
                 return false;
             }
@@ -60,7 +60,7 @@ public class TetromoniGrid
             int gridX = piece.X + bx;
             int gridY = piece.Y + by;
 
-            if (gridY >= 0 && gridY < Height && gridX >= 0 && gridX < Width)
+            if (gridY >= 0 && gridY < Rows && gridX >= 0 && gridX < Columns)
             {
                 grid[gridY, gridX] = 1;
             }
@@ -70,7 +70,7 @@ public class TetromoniGrid
     public bool IsGameOver()
     {
         // Check if top rows are filled
-        for (int x = 0; x < Width; x++)
+        for (int x = 0; x < Columns; x++)
         {
             if (grid[0, x] != 0)
             {
@@ -84,7 +84,7 @@ public class TetromoniGrid
     {
         int linesCleared = 0;
 
-        for (int y = Height - 1; y >= 0; y--)
+        for (int y = Rows - 1; y >= 0; y--)
         {
             if (IsLineFull(y))
             {
@@ -99,7 +99,7 @@ public class TetromoniGrid
 
     private bool IsLineFull(int row)
     {
-        for (int x = 0; x < Width; x++)
+        for (int x = 0; x < Columns; x++)
         {
             if (grid[row, x] == 0)
             {
@@ -114,14 +114,14 @@ public class TetromoniGrid
         // Shift all rows above down
         for (int y = row; y > 0; y--)
         {
-            for (int x = 0; x < Width; x++)
+            for (int x = 0; x < Columns; x++)
             {
                 grid[y, x] = grid[y - 1, x];
             }
         }
 
         // Clear top row
-        for (int x = 0; x < Width; x++)
+        for (int x = 0; x < Columns; x++)
         {
             grid[0, x] = 0;
         }
@@ -129,7 +129,7 @@ public class TetromoniGrid
 
     public bool IsCellFilled(int x, int y)
     {
-        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        if (x < 0 || x >= Columns || y < 0 || y >= Rows)
         {
             return false;
         }

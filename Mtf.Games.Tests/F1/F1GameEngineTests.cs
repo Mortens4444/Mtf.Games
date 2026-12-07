@@ -573,18 +573,31 @@ public class F1GameEngineTests
     {
         var context = CreateContext();
         var engine = new F1GameEngine(context, F1CameraMode.TopDown);
+        context.ButtonStateQueue.Enqueue(new FakeButtonStates());
         for (int i = 0; i < 3; i++)
         {
             context.ButtonStateQueue.Enqueue(new FakeButtonStates { Secondary = true });
         }
 
-        RunFrames(engine, 3);
+        RunFrames(engine, 4);
         Assert.That(engine.CameraMode, Is.EqualTo(F1CameraMode.Chase));
 
         context.ButtonStateQueue.Enqueue(new FakeButtonStates());
         context.ButtonStateQueue.Enqueue(new FakeButtonStates { Secondary = true });
         RunFrames(engine, 2);
         Assert.That(engine.CameraMode, Is.EqualTo(F1CameraMode.TopDown));
+    }
+
+    [Test]
+    public void GameMoment_SecondaryButtonHeldFromTheStart_KeepsTheCamera()
+    {
+        var context = CreateContext();
+        context.DefaultButtonStates = new FakeButtonStates { Secondary = true };
+        var engine = new F1GameEngine(context, F1CameraMode.Chase);
+
+        RunFrames(engine, 3);
+
+        Assert.That(engine.CameraMode, Is.EqualTo(F1CameraMode.Chase));
     }
 
     [TestCase(F1CameraMode.Chase)]
@@ -596,6 +609,20 @@ public class F1GameEngineTests
         var engine = new F1GameEngine(context, cameraMode);
 
         RunFrames(engine, 100);
+
+        Assert.That(context.Drawn, Is.Not.Empty);
+    }
+
+    // A terminal: 120 columns and 29 text rows of two pixels, the road drawn on every pixel row.
+    [TestCase(F1CameraMode.Chase)]
+    [TestCase(F1CameraMode.TopDown)]
+    public void GameMoment_SmallScreenWithSinglePixelRows_DrawsTheRace(F1CameraMode cameraMode)
+    {
+        var context = new FakeGameContext { ScreenWidth = 120, ScreenHeight = 58 };
+        context.DefaultButtonStates = new FakeButtonStates { Up = true };
+        var engine = new SinglePixelRowEngine(context, cameraMode);
+
+        RunFrames(engine, 150);
 
         Assert.That(context.Drawn, Is.Not.Empty);
     }
@@ -631,5 +658,10 @@ public class F1GameEngineTests
         {
             engine.GameMoment();
         }
+    }
+
+    private sealed class SinglePixelRowEngine(FakeGameContext context, F1CameraMode cameraMode) : F1GameEngine(context, cameraMode)
+    {
+        protected override float RowStepPixels => 1f;
     }
 }

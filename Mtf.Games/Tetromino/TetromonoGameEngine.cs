@@ -1,5 +1,4 @@
 using Mtf.Drawing;
-using Mtf.Drawing.Render;
 using Mtf.Games.General;
 using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
@@ -9,10 +8,6 @@ namespace Mtf.Games.Tetromino;
 
 public class TetromonoGameEngine : GameEngineBase
 {
-    private const int CellSize = 20;
-    private const int LeftMargin = 50;
-    private const int TopMargin = 50;
-
     private TetromoniGrid grid = null!;
     private TetromonoPiece? currentPiece;
     private TetromonoPiece? nextPiece;
@@ -25,6 +20,28 @@ public class TetromonoGameEngine : GameEngineBase
     public TetromonoGameEngine(IGameContext? gameContext) : base(gameContext)
     {
     }
+
+    // The layout of a window. A host with a smaller screen (a terminal) overrides it.
+
+    /// <summary>
+    /// Width and height of a cell of the grid, in pixels.
+    /// </summary>
+    protected virtual int CellSize => 20;
+
+    /// <summary>
+    /// The left edge of the grid.
+    /// </summary>
+    protected virtual int LeftMargin => 50;
+
+    /// <summary>
+    /// The top edge of the grid. The score line is above it.
+    /// </summary>
+    protected virtual int TopMargin => 50;
+
+    /// <summary>
+    /// The distance of the score line from the top of the grid.
+    /// </summary>
+    protected virtual int ScoreGap => 25;
 
     protected override void StartNewGame()
     {
@@ -205,9 +222,7 @@ public class TetromonoGameEngine : GameEngineBase
         // if (nextPiece != null) { ... }
 
         // Draw score at the top left corner
-        var scoreText = new TextPrimitive(new PointPrimitive((byte)LeftMargin, (byte)(TopMargin - 25)),
-            $"Score: {scoreCounter.Score}  Lines: {linesClearedTotal}");
-        gameContext.Draw(scoreText, Color.Black);
+        gameContext.DrawLabel(LeftMargin, TopMargin - ScoreGap, $"Score: {scoreCounter.Score}  Lines: {linesClearedTotal}", FontType.Normal, Color.Black);
     }
 
     private void DrawCell(int gridX, int gridY, Color color, bool fill = true)

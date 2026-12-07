@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 internal enum GameCommand
 {

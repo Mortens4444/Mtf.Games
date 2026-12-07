@@ -1,6 +1,6 @@
 using Mtf.Games.Interfaces;
 
-namespace Airwolf.Console.Game;
+namespace Mtf.Games.Console;
 
 /// <summary>
 /// Collects the key events of the console. A console reports key up as well, so a key stays pressed as long as it is held.

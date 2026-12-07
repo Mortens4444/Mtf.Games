@@ -40,11 +40,18 @@ public sealed class ArkanoidBrick(float x, float y, float width, float height, i
         }
 
         canvas.DrawBox(X, Y, width, height, true, fill);
-        canvas.DrawBox(X, Y, width, height, false);
+
+        // A brick of two pixel rows (a terminal) would be all frame: it stays colored, the gap between the bricks parts them,
+        // and the core of a strong brick is a line in its lower row.
+        if (MathF.Round(height) >= 3f)
+        {
+            canvas.DrawBox(X, Y, width, height, false);
+        }
+
         if (Hits > 1)
         {
             var inset = MathF.Max(1f, MathF.Min(width, height) * 0.25f);
-            canvas.DrawBox(X + inset, Y + inset, width - inset * 2f, height - inset * 2f);
+            canvas.DrawBox(X + inset, Y + inset, width - inset * 2f, MathF.Max(1f, height - inset * 2f));
         }
     }
 }

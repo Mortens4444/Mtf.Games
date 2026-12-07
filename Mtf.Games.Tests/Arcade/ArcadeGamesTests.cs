@@ -756,6 +756,25 @@ public class ArcadeGamesTests
     }
 
     [Test]
+    public void ArkanoidBrick_TwoPixelRowsHigh_StaysColoredWithACoreLine()
+    {
+        var context = CreateContext();
+        var brick = new ArkanoidBrick(10f, 10f, 30f, 3f, 2) { Color = Color.Orange };
+
+        brick.Draw(context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.DrawnColors, Has.Count.EqualTo(2));
+            Assert.That(context.DrawnColors[0].Color, Is.EqualTo(Color.Orange));
+            Assert.That(((RectanglePrimitive)context.Drawn[0]).Fill, Is.True);
+            Assert.That(context.DrawnColors[1].Color, Is.EqualTo(Color.Black));
+            Assert.That(((RectanglePrimitive)context.Drawn[1]).Rect.Y, Is.EqualTo(11f));
+            Assert.That(((RectanglePrimitive)context.Drawn[1]).Rect.Height, Is.EqualTo(1f));
+        });
+    }
+
+    [Test]
     public void ArkanoidBrick_WithoutColor_KeepsTheMonochromeLook()
     {
         var context = CreateContext();

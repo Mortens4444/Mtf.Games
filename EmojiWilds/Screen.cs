@@ -1,4 +1,4 @@
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// A cell of the map on the screen: a picture two columns wide (an emoji, or two narrow characters) with its colors.
@@ -11,7 +11,7 @@ internal readonly record struct CellView(string Glyph, int Background, int Foreg
 internal readonly record struct TextRun(int Column, string Text, int Foreground, int Background);
 
 /// <summary>
-/// One frame of the terminal, built by the renderer and written by the <see cref="Terminal"/>. It has two parts:
+/// One frame in columns and rows of a terminal, built by the renderer and shown by the host (the terminal or a window). It has two parts:
 /// the rows of text and the grid of the map. The two do not share a row.
 /// </summary>
 internal sealed class Screen

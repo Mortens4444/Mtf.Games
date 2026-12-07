@@ -22,7 +22,6 @@ public partial class F1GameEngine
     private const float FogStart = 50f;
     private const int FogLevels = 6;
     private const float MaxFog = 0.8f;
-    private const float RowStepPixels = 2f;
 
     // Top-down camera
     private const float TopDownRowsPerSegment = 2.5f;
@@ -92,6 +91,12 @@ public partial class F1GameEngine
     private float screenWidth;
     private float screenHeight;
     private float shake;
+
+    /// <summary>
+    /// Height of one row of the grass, the curbs and the road, in pixels. A window has plenty of pixels,
+    /// a host with few of them (a terminal) draws every pixel row to keep the road smooth.
+    /// </summary>
+    protected virtual float RowStepPixels => 2f;
 
     private void DrawGame()
     {

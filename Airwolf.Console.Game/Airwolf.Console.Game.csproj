@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Mtf.Games\Mtf.Games.csproj" />
+    <ProjectReference Include="..\Mtf.Games.Console\Mtf.Games.Console.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// The number of terminal columns a text takes. A user-perceived character (a grapheme cluster, for example an emoji

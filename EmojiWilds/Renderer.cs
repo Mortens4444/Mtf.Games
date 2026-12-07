@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace EmojiWilds.Console.Game;
+namespace EmojiWilds;
 
 /// <summary>
 /// Draws the screens of the game into a <see cref="Screen"/>.
@@ -81,7 +81,7 @@ internal static class Renderer
     ];
 
     /// <summary>
-    /// The map size for a terminal: a cell is two columns wide, and the status rows need room as well.
+    /// The map size for a screen of the given columns and rows: a cell is two columns wide, and the status rows need room as well.
     /// </summary>
     public static (int Width, int Height) MapSizeFor(int columns, int rows) => (
         Math.Clamp((columns - 2) / 2, LevelGenerator.MinWidth, MaxMapWidth),

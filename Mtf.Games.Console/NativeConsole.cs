@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Airwolf.Console.Game;
+namespace Mtf.Games.Console;
 
 /// <summary>
 /// The few Windows console functions the game needs: real key down and key up events, and the terminal modes.

@@ -11,6 +11,13 @@
   <Project Path="AlienAttack.WinForms.Game/AlienAttack.WinForms.Game.csproj" />
   <Project Path="Airwolf.WinForms.Game/Airwolf.WinForms.Game.csproj" />
   <Project Path="Airwolf.Console.Game/Airwolf.Console.Game.csproj" />
+  <Project Path="Mtf.Games.Console/Mtf.Games.Console.csproj" />
+  <Project Path="F1.Console.Game/F1.Console.Game.csproj" />
+  <Project Path="AlienAttack.Console.Game/AlienAttack.Console.Game.csproj" />
+  <Project Path="Arkanoid.Console.Game/Arkanoid.Console.Game.csproj" />
+  <Project Path="Tetromino.Console.Game/Tetromino.Console.Game.csproj" />
+  <Project Path="EmojiWilds/EmojiWilds.csproj" />
   <Project Path="EmojiWilds.Console.Game/EmojiWilds.Console.Game.csproj" />
+  <Project Path="EmojiWilds.WinForms.Game/EmojiWilds.WinForms.Game.csproj" />
   <Project Path="Tetromino.WinForms.Game/Tetromino.WinForms.Game.csproj" />
 </Solution>
