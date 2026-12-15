@@ -22,15 +22,6 @@ public sealed class MenuGameEngine : GameEngineBase
     private const int BackdropBands = 24;
     private const int ResultLockedTicks = 6;
 
-    private static readonly Color BackdropTop = Color.FromArgb(12, 16, 40);
-    private static readonly Color BackdropBottom = Color.FromArgb(75, 50, 115);
-    private static readonly Color TitleColor = Color.FromArgb(255, 205, 60);
-    private static readonly Color TitleShadow = Color.FromArgb(10, 10, 25);
-    private static readonly Color ItemColor = Color.FromArgb(225, 230, 245);
-    private static readonly Color SelectedColor = Color.FromArgb(255, 205, 60);
-    private static readonly Color SelectedText = Color.FromArgb(25, 30, 48);
-    private static readonly Color HintColor = Color.FromArgb(140, 150, 185);
-
     private readonly ButtonTracker buttons = new();
     private readonly List<MenuAction> items = [];
 
@@ -79,6 +70,8 @@ public sealed class MenuGameEngine : GameEngineBase
     /// True while a game is started and not finished, and the menu was opened on top of it.
     /// </summary>
     public bool CanContinue => game is { IsInGame: true };
+
+    public MenuAppearance Appearance { get; init; } = MenuAppearance.Default;
 
     // Called by the base constructor, before the fields of this class are assigned: only the initialized ones may be used.
     protected override void StartNewGame()
@@ -288,28 +281,29 @@ public sealed class MenuGameEngine : GameEngineBase
         y += headHeight;
 
         var barWidth = items.Max(item => TextWidth(Label(item), FontType.Normal)) + itemHeight * 2f;
+        var barLeft = (gameContext.ScreenWidth - barWidth) / 2f;
         for (var i = 0; i < items.Count; i++)
         {
             var label = Label(items[i]);
             if (i == selected)
             {
-                gameContext.DrawBox(
-                    (gameContext.ScreenWidth - barWidth) / 2f,
-                    y - gap / 2f,
-                    barWidth,
-                    itemHeight + gap,
-                    true,
-                    SelectedColor);
+                float barTop = y - gap / 2f;
+                float barHeight = itemHeight + gap;
+                gameContext.DrawBox(barLeft, barTop, barWidth, barHeight, true, Appearance.Selected);
+                if (Appearance.SelectionAccent is Color accent)
+                {
+                    gameContext.DrawBox(MathF.Max(0f, barLeft), barTop, MathF.Max(1f, itemHeight * 0.1f), barHeight, true, accent);
+                }
             }
 
-            DrawCentered(label, y, FontType.Normal, i == selected ? SelectedText : ItemColor);
+            DrawCentered(label, y, FontType.Normal, i == selected ? Appearance.SelectedText : Appearance.Item);
             y += itemHeight + gap;
         }
 
         // On a screen that is too small for the hint, it would be drawn over the last item.
         if (y - gap <= room)
         {
-            DrawCentered("Up / Down: choose    Space: select", room, FontType.Normal, HintColor);
+            DrawCentered("Up / Down: choose    Space: select", room, FontType.Normal, Appearance.Hint);
         }
     }
 
@@ -331,13 +325,13 @@ public sealed class MenuGameEngine : GameEngineBase
         y += headHeight;
         foreach (var line in credits)
         {
-            DrawCentered(line, y, FontType.Normal, ItemColor);
+            DrawCentered(line, y, FontType.Normal, Appearance.Item);
             y += lineHeight;
         }
 
         if (y <= room)
         {
-            DrawCentered("Space: back", room, FontType.Normal, HintColor);
+            DrawCentered("Space: back", room, FontType.Normal, Appearance.Hint);
         }
     }
 
@@ -354,23 +348,31 @@ public sealed class MenuGameEngine : GameEngineBase
         y += titleHeight + itemHeight * 0.5f;
         if (game is ArcadeGameEngineBase scored)
         {
-            DrawCentered($"Score: {scored.Score}", y, FontType.Normal, ItemColor);
+            DrawCentered($"Score: {scored.Score}", y, FontType.Normal, Appearance.Item);
         }
 
-        DrawCentered("Space: menu", gameContext.ScreenHeight - itemHeight * 1.5f, FontType.Normal, HintColor);
+        DrawCentered("Space: menu", gameContext.ScreenHeight - itemHeight * 1.5f, FontType.Normal, Appearance.Hint);
     }
 
     // A dark gradient from the top to the bottom, made of thin bands.
     private void DrawBackdrop()
     {
+        if (Appearance.Backdrop is { } draw)
+        {
+            draw(gameContext);
+            return;
+        }
+
+        var topColor = Appearance.BackdropTop;
+        var bottomColor = Appearance.BackdropBottom;
         var bandHeight = gameContext.ScreenHeight / (float)BackdropBands;
         for (var i = 0; i < BackdropBands; i++)
         {
             var amount = i / (float)(BackdropBands - 1);
             var color = Color.FromArgb(
-                (int)(BackdropTop.R + (BackdropBottom.R - BackdropTop.R) * amount),
-                (int)(BackdropTop.G + (BackdropBottom.G - BackdropTop.G) * amount),
-                (int)(BackdropTop.B + (BackdropBottom.B - BackdropTop.B) * amount));
+                (int)(topColor.R + (bottomColor.R - topColor.R) * amount),
+                (int)(topColor.G + (bottomColor.G - topColor.G) * amount),
+                (int)(topColor.B + (bottomColor.B - topColor.B) * amount));
             var top = i * bandHeight;
             gameContext.DrawBox(0f, top, gameContext.ScreenWidth, i == BackdropBands - 1 ? gameContext.ScreenHeight - top : bandHeight + 1f, true, color);
         }
@@ -382,10 +384,10 @@ public sealed class MenuGameEngine : GameEngineBase
         var shadow = TextHeight(FontType.Big) / 16f;
         if (shadow >= 1f)
         {
-            DrawCentered(text, y + shadow, FontType.Big, TitleShadow, shadow);
+            DrawCentered(text, y + shadow, FontType.Big, Appearance.TitleShadow, shadow);
         }
 
-        DrawCentered(text, y, FontType.Big, TitleColor);
+        DrawCentered(text, y, FontType.Big, Appearance.Title);
     }
 
     private void DrawCentered(string text, float y, FontType fontType, Color color, float shift = 0f)

@@ -936,6 +936,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     // They belong to a terrain column, so they scroll with the ground and stay where they are.
     private void DrawVegetation(AirwolfTheme theme)
     {
+        var scenery = gameContext as IAirwolfSceneryCanvas;
         for (var i = 0; i < terrain.Count - 1; i++)
         {
             var hash = unchecked((uint)(firstColumn + i) * 2654435761u);
@@ -947,13 +948,20 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
 
             var center = ColumnLeft(i) + columnWidth / 2f;
             var ground = FieldBottom - terrain[i];
-            if (roll < 2)
+            bool tree = roll < 2;
+            float size = Unit * (tree ? 2f + (hash >> 8) % 3 : 1f + (hash >> 8) % 2 * 0.5f);
+            if (scenery?.TryDrawAirwolfPlant(new PointF(center, ground), size, tree, Level > 1, hash) == true)
             {
-                DrawTree(center, ground, Unit * (2f + (hash >> 8) % 3), theme.Tree);
+                continue;
+            }
+
+            if (tree)
+            {
+                DrawTree(center, ground, size, theme.Tree);
             }
             else
             {
-                DrawBush(center, ground, Unit * (1f + (hash >> 8) % 2 * 0.5f), theme.Bush);
+                DrawBush(center, ground, size, theme.Bush);
             }
         }
     }

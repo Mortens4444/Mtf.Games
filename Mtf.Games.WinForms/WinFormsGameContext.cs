@@ -39,6 +39,12 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
     void IAirwolfSceneryCanvas.DrawAirwolfGround(RectangleF field, PointF[] profile, float unit, bool dusk) =>
         Draw(new AirwolfGround(field, profile, unit, dusk), Color.White);
 
+    bool IAirwolfSceneryCanvas.TryDrawAirwolfPlant(PointF anchor, float size, bool tree, bool dusk, uint seed)
+    {
+        Draw(new AirwolfPlant(anchor, size, tree, dusk, seed), Color.White);
+        return true;
+    }
+
     private static VehicleSpriteSheet? FindVehicleSheet(string sheet) =>
         VehicleSheets.GetOrAdd(sheet, name => new Lazy<VehicleSpriteSheet?>(() => LoadVehicleSheet(name))).Value;
 
@@ -455,7 +461,7 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
                     (float)text.Layout.Position.Y);
                 break;
 
-            case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame or AirwolfBackdrop or AirwolfGround:
+            case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame or AirwolfBackdrop or AirwolfGround or AirwolfPlant:
                 primitive.DrawOnGraphics(g, color);
                 break;
         }
