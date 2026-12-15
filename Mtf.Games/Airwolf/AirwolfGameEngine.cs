@@ -689,8 +689,9 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         var crashed = false;
         if (invulnerableTicks == 0)
         {
-            crashed = HitsGround() || flak.Any(shell => helicopter.Intersects(shell));
-            foreach (var enemy in enemies.Where(enemy => helicopter.Intersects(enemy)).ToList())
+            var hitBounds = helicopter.HitBounds(gameContext);
+            crashed = HitsGround(hitBounds) || flak.Any(shell => HitsHelicopter(hitBounds, shell));
+            foreach (var enemy in enemies.Where(enemy => HitsHelicopter(hitBounds, enemy)).ToList())
             {
                 // Ramming an enemy destroys it too, except the gunship.
                 if (enemy is not Gunship)
@@ -788,10 +789,13 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         });
     }
 
-    private bool HitsGround()
+    private bool HitsHelicopter(RectangleF bounds, Sprite other) =>
+        helicopter.IsAlive && other.IsAlive && bounds.IntersectsWith(new RectangleF(other.X, other.Y, other.Width, other.Height));
+
+    private bool HitsGround(RectangleF bounds)
     {
-        var ground = MathF.Min(GroundTopAt(helicopter.Left), MathF.Min(GroundTopAt(helicopter.CenterX), GroundTopAt(helicopter.Right)));
-        return helicopter.Bottom > ground;
+        var ground = MathF.Min(GroundTopAt(bounds.Left), MathF.Min(GroundTopAt(bounds.Left + bounds.Width / 2f), GroundTopAt(bounds.Right)));
+        return bounds.Bottom > ground;
     }
 
     private void DrawScenery()

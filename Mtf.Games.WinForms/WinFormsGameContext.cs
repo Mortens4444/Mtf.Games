@@ -16,7 +16,7 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
 
     public bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame)
     {
-        var sprites = VehicleSheets.GetOrAdd(sheet, name => new Lazy<VehicleSpriteSheet?>(() => LoadVehicleSheet(name))).Value;
+        var sprites = FindVehicleSheet(sheet);
         if (sprites is null || bounds.Width <= 0 || bounds.Height <= 0)
         {
             return false;
@@ -25,6 +25,12 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
         Draw(sprites.Select(bounds, yaw, tilt, steer, frame), Color.White);
         return true;
     }
+
+    public RectangleF VehicleVisibleBounds(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame) =>
+        FindVehicleSheet(sheet)?.Select(bounds, yaw, tilt, steer, frame).VisibleBounds ?? bounds;
+
+    private static VehicleSpriteSheet? FindVehicleSheet(string sheet) =>
+        VehicleSheets.GetOrAdd(sheet, name => new Lazy<VehicleSpriteSheet?>(() => LoadVehicleSheet(name))).Value;
 
     private static VehicleSpriteSheet? LoadVehicleSheet(string name)
     {

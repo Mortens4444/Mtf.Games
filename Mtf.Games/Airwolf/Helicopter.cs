@@ -1,5 +1,6 @@
 ﻿using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
+using System.Drawing;
 
 namespace Mtf.Games.Airwolf;
 
@@ -16,9 +17,13 @@ public sealed class Helicopter(float width, float height) : Sprite(0f, 0f, width
     private static readonly float[] TailRotorSpans = [0.28f, 0.1f, 0.2f];
 
     private int phase;
+    private const string Sheet = "helicopter_sprites";
+    private const float ViewYaw = 270;
+    private float VisualPitch => Math.Clamp(Pitch, -1f, 1f);
+    private RectangleF SpriteBounds => new(X, Y, Width, Height);
 
     /// <summary>
-    /// Forward speed from -1 (full speed backwards) to 1 (full speed forward). Only changes the look.
+    /// Forward speed from -1 (full speed backwards) to 1 (full speed forward).
     /// </summary>
     public float Pitch { get; set; }
 
@@ -28,13 +33,17 @@ public sealed class Helicopter(float width, float height) : Sprite(0f, 0f, width
         phase = (phase + 1) % RotorSpans.Length;
     }
 
+    internal RectangleF HitBounds(ICanvas canvas) => canvas is IVehicleSpriteCanvas sprites
+        ? sprites.VehicleVisibleBounds(Sheet, SpriteBounds, ViewYaw, -20 * VisualPitch, 0, phase)
+        : SpriteBounds;
+
     public override void Draw(ICanvas canvas)
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
-        var pitch = Math.Max(-1f, Math.Min(1f, Pitch));
+        var pitch = VisualPitch;
         if (canvas is IVehicleSpriteCanvas sprites &&
-            sprites.TryDrawVehicle("helicopter_sprites", new System.Drawing.RectangleF(X, Y, Width, Height), 270, -20 * pitch, 0, phase))
+            sprites.TryDrawVehicle(Sheet, SpriteBounds, ViewYaw, -20 * pitch, 0, phase))
         {
             return;
         }

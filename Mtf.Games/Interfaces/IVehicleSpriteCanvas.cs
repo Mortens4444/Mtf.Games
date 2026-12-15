@@ -6,4 +6,6 @@ namespace Mtf.Games.Interfaces;
 public interface IVehicleSpriteCanvas
 {
     bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame);
+
+    RectangleF VehicleVisibleBounds(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame) => bounds;
 }
