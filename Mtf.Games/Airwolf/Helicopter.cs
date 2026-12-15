@@ -33,6 +33,12 @@ public sealed class Helicopter(float width, float height) : Sprite(0f, 0f, width
         ArgumentNullException.ThrowIfNull(canvas);
 
         var pitch = Math.Max(-1f, Math.Min(1f, Pitch));
+        if (canvas is IVehicleSpriteCanvas sprites &&
+            sprites.TryDrawVehicle("helicopter_sprites", new System.Drawing.RectangleF(X, Y, Width, Height), 270, -20 * pitch, 0, phase))
+        {
+            return;
+        }
+
         var bodyLeft = X + Width * 0.4f;
         var bodyTop = Y + Height * 0.3f;
         var bodyHeight = Height * 0.45f;

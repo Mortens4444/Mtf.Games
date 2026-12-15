@@ -10,8 +10,35 @@ namespace Mtf.Games.WinForms;
 /// Game context of a Windows Forms window. The game thread fills the draw queue and reads the buttons,
 /// the UI thread paints the finished frame and collects the key events.
 /// </summary>
-public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext
+public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IVehicleSpriteCanvas
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<VehicleSpriteSheet?>> VehicleSheets = new();
+
+    public bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame)
+    {
+        var sprites = VehicleSheets.GetOrAdd(sheet, name => new Lazy<VehicleSpriteSheet?>(() => LoadVehicleSheet(name))).Value;
+        if (sprites is null || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return false;
+        }
+
+        Draw(sprites.Select(bounds, yaw, tilt, steer, frame), Color.White);
+        return true;
+    }
+
+    private static VehicleSpriteSheet? LoadVehicleSheet(string name)
+    {
+        try
+        {
+            return VehicleSpriteSheet.Load(Path.Combine(AppContext.BaseDirectory, "sprites", name + ".json"));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or ArgumentException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
     private const float DefaultFontSize = 12f;
 
     // The text keeps its size up to this window height and grows with the window above it, so it stays readable on a full screen.

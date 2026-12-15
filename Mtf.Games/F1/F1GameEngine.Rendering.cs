@@ -519,6 +519,16 @@ public partial class F1GameEngine
         gameContext.DrawBox(shadowLeft, shadowTop, shadowRight - shadowLeft, shadowBottom - shadowTop, true, Shadow);
 
         float yaw = CarYaw(car);
+        float left = ChaseScreenX(car.X, depth);
+        float right = ChaseScreenX(car.X + car.Width, depth);
+        float bottom = ScreenY(ChaseGroundY(depth));
+        float top = ScreenY(ChaseGroundY(depth + car.Height));
+        if (gameContext is IVehicleSpriteCanvas sprites && sprites.TryDrawVehicle("f1_sprites",
+            new RectangleF(left, top - (right - left) * 0.25f, right - left, bottom - top + (right - left) * 0.25f),
+            180 + Math.Clamp(yaw * 8, -8, 8), 0, car.SteeringDirection, (int)car.DistanceTraveled & 3))
+        {
+            return;
+        }
 
         foreach (var part in F1CarModel.Parts)
         {
@@ -577,6 +587,18 @@ public partial class F1GameEngine
     private void DrawTopDownCar(F1Car car, float depth)
     {
         float yaw = CarYaw(car);
+        if (gameContext is IVehicleSpriteCanvas sprites)
+        {
+            float center = TopDownScreenX(car.X + car.Width / 2, depth);
+            float top = TopDownScreenY(depth + car.Height);
+            float length = TopDownScreenY(depth) - top;
+            if (sprites.TryDrawVehicle("f1_top_sprites",
+                new RectangleF(center - length / 2, top, length, length), 180, 0, 0, 0))
+            {
+                return;
+            }
+        }
+
         float shadowOffset = 0.6f * viewScale;
 
         // The shadow follows the shape of the car.
