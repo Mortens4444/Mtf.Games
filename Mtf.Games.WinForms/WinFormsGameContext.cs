@@ -439,7 +439,7 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
                     (float)text.Layout.Position.Y);
                 break;
 
-            case EllipsePrimitive or PolylinePrimitive:
+            case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame:
                 primitive.DrawOnGraphics(g, color);
                 break;
         }

@@ -59,7 +59,7 @@ internal sealed class VehicleSpriteSheet(Bitmap image, VehicleSpriteSheet.Row[] 
         return new SpriteFrame(image, src, dst);
     }
 
-    private sealed class SpriteFrame(Bitmap image, Rectangle source, RectangleF target) : IPrimitive
+    internal sealed class SpriteFrame(Bitmap image, Rectangle source, RectangleF target) : IPrimitive
     {
         public void DrawOnGraphics(Graphics graphics) => graphics.DrawImage(image, target, source, GraphicsUnit.Pixel);
 
