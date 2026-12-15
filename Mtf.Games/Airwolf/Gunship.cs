@@ -1,5 +1,6 @@
 using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
+using System.Drawing;
 
 namespace Mtf.Games.Airwolf;
 
@@ -82,6 +83,21 @@ public sealed class Gunship : AirwolfEnemy
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
+        if (flash > 0 || canvas is not IVehicleSpriteCanvas sprites ||
+            !sprites.TryDrawVehicle("gunship_sprites", new RectangleF(X, Y, Width, Height), 90, 0, 0, age % RotorSpans.Length))
+        {
+            DrawBody(canvas);
+        }
+
+        // The remaining armor above the gunship.
+        var barHeight = MathF.Max(2f, Height * 0.08f);
+        var barTop = Y - barHeight * 2f;
+        canvas.DrawBox(X, barTop, Width, barHeight, true, AirwolfColors.BossBarBack);
+        canvas.DrawBox(X, barTop, Width * HitPoints / MaxHitPoints, barHeight, true, AirwolfColors.BossBar);
+    }
+
+    private void DrawBody(ICanvas canvas)
+    {
         var hull = flash > 0 ? AirwolfColors.GunshipHit : AirwolfColors.GunshipHull;
         var armor = flash > 0 ? AirwolfColors.GunshipHit : AirwolfColors.GunshipArmor;
         var line = MathF.Max(1f, Height * 0.04f);
@@ -107,10 +123,5 @@ public sealed class Gunship : AirwolfEnemy
         canvas.DrawSegment(X + Width * 0.3f, Y + Height * 0.75f, X + Width * 0.3f, Y + Height * 0.97f, AirwolfColors.Rotor, line);
         canvas.DrawSegment(X + Width * 0.6f, Y + Height * 0.75f, X + Width * 0.6f, Y + Height * 0.97f, AirwolfColors.Rotor, line);
 
-        // The remaining armor above the gunship.
-        var barHeight = MathF.Max(2f, Height * 0.08f);
-        var barTop = Y - barHeight * 2f;
-        canvas.DrawBox(X, barTop, Width, barHeight, true, AirwolfColors.BossBarBack);
-        canvas.DrawBox(X, barTop, Width * HitPoints / MaxHitPoints, barHeight, true, AirwolfColors.BossBar);
     }
 }
