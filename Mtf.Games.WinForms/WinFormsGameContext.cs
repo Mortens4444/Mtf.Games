@@ -10,24 +10,34 @@ namespace Mtf.Games.WinForms;
 /// Game context of a Windows Forms window. The game thread fills the draw queue and reads the buttons,
 /// the UI thread paints the finished frame and collects the key events.
 /// </summary>
-public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IVehicleSpriteCanvas
+public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IVehicleSpriteCanvas, IAirwolfSceneryCanvas
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<VehicleSpriteSheet?>> VehicleSheets = new();
 
-    public bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame)
+    public bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame) =>
+        TryDrawVehicle(sheet, bounds, yaw, tilt, steer, frame, 0f);
+
+    public bool TryDrawVehicle(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame,
+        float highlight, string? clip = null)
     {
-        var sprites = FindVehicleSheet(sheet);
-        if (sprites is null || bounds.Width <= 0 || bounds.Height <= 0)
+        if (bounds.Width <= 0 || bounds.Height <= 0 ||
+            FindVehicleSheet(sheet)?.Select(bounds, yaw, tilt, steer, frame, highlight, clip) is not { } sprite)
         {
             return false;
         }
 
-        Draw(sprites.Select(bounds, yaw, tilt, steer, frame), Color.White);
+        Draw(sprite, Color.White);
         return true;
     }
 
     public RectangleF VehicleVisibleBounds(string sheet, RectangleF bounds, float yaw, float tilt, float steer, int frame) =>
-        FindVehicleSheet(sheet)?.Select(bounds, yaw, tilt, steer, frame).VisibleBounds ?? bounds;
+        FindVehicleSheet(sheet)?.Select(bounds, yaw, tilt, steer, frame)?.VisibleBounds ?? bounds;
+
+    void IAirwolfSceneryCanvas.DrawAirwolfScenery(RectangleF field, float scroll, bool dusk) =>
+        Draw(new AirwolfBackdrop(field, scroll, dusk), Color.White);
+
+    void IAirwolfSceneryCanvas.DrawAirwolfGround(RectangleF field, PointF[] profile, float unit, bool dusk) =>
+        Draw(new AirwolfGround(field, profile, unit, dusk), Color.White);
 
     private static VehicleSpriteSheet? FindVehicleSheet(string sheet) =>
         VehicleSheets.GetOrAdd(sheet, name => new Lazy<VehicleSpriteSheet?>(() => LoadVehicleSheet(name))).Value;
@@ -445,7 +455,7 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
                     (float)text.Layout.Position.Y);
                 break;
 
-            case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame:
+            case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame or AirwolfBackdrop or AirwolfGround:
                 primitive.DrawOnGraphics(g, color);
                 break;
         }

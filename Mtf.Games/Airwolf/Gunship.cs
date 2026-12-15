@@ -11,6 +11,7 @@ namespace Mtf.Games.Airwolf;
 public sealed class Gunship : AirwolfEnemy
 {
     private const int HitFlashTicks = 3;
+    private const string Sheet = "gunship_sprites";
 
     private static readonly float[] RotorSpans = [0.5f, 0.15f, 0.35f];
 
@@ -49,6 +50,14 @@ public sealed class Gunship : AirwolfEnemy
     /// </summary>
     public (float X, float Y) Muzzle => (X + Width * 0.12f, Y + Height * 0.85f);
 
+    private RectangleF SpriteBounds => new(X, Y, Width, Height);
+    private int RotorFrame => age % RotorSpans.Length;
+    private float Highlight => flash / (float)HitFlashTicks;
+
+    internal RectangleF VisibleBounds(ICanvas canvas) => canvas is IVehicleSpriteCanvas sprites
+        ? sprites.VehicleVisibleBounds(Sheet, SpriteBounds, 90, 0, 0, RotorFrame)
+        : SpriteBounds;
+
     /// <summary>
     /// Takes one hit. Returns true when that was the last one.
     /// </summary>
@@ -83,8 +92,8 @@ public sealed class Gunship : AirwolfEnemy
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
-        if (flash > 0 || canvas is not IVehicleSpriteCanvas sprites ||
-            !sprites.TryDrawVehicle("gunship_sprites", new RectangleF(X, Y, Width, Height), 90, 0, 0, age % RotorSpans.Length))
+        if (canvas is not IVehicleSpriteCanvas sprites ||
+            !sprites.TryDrawVehicle(Sheet, SpriteBounds, 90, 0, 0, RotorFrame, Highlight))
         {
             DrawBody(canvas);
         }
@@ -98,8 +107,8 @@ public sealed class Gunship : AirwolfEnemy
 
     private void DrawBody(ICanvas canvas)
     {
-        var hull = flash > 0 ? AirwolfColors.GunshipHit : AirwolfColors.GunshipHull;
-        var armor = flash > 0 ? AirwolfColors.GunshipHit : AirwolfColors.GunshipArmor;
+        var hull = AirwolfColors.Blend(AirwolfColors.GunshipHull, AirwolfColors.Flash, Highlight * 0.52f);
+        var armor = AirwolfColors.Blend(AirwolfColors.GunshipArmor, AirwolfColors.Flash, Highlight * 0.52f);
         var line = MathF.Max(1f, Height * 0.04f);
         var bodyTop = Y + Height * 0.3f;
         var bodyHeight = Height * 0.45f;

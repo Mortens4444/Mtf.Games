@@ -72,6 +72,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     private int victoryTicks;
     private bool bossFight;
     private int invulnerableTicks;
+    private int playerFlash;
 
     private readonly record struct Ridge(float Parallax, float BaselineShare, float HeightShare, float Phase);
 
@@ -118,6 +119,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             invulnerableTicks = InvulnerabilityTicks;
         }
 
+        playerFlash = Math.Max(0, playerFlash - 1);
         Scroll();
         MoveHelicopter();
         Fire();
@@ -172,12 +174,12 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
 
         foreach (var shot in shots)
         {
-            shot.Draw(gameContext);
+            AirwolfEffects.DrawTracer(gameContext, shot, player: true);
         }
 
         foreach (var shell in flak)
         {
-            shell.Draw(gameContext);
+            AirwolfEffects.DrawTracer(gameContext, shell, player: false);
         }
 
         foreach (var bomb in bombs)
@@ -194,6 +196,11 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         if (invulnerableTicks % 4 < 2)
         {
             helicopter.Draw(gameContext);
+            if (playerFlash > 0 && gameContext is IAirwolfSceneryCanvas)
+            {
+                var visible = helicopter.HitBounds(gameContext);
+                AirwolfEffects.DrawMuzzle(gameContext, visible.Right, visible.Top + visible.Height * 0.55f, 1, 0, Unit);
+            }
         }
     }
 
@@ -211,6 +218,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
         flak.Clear();
         explosions.Clear();
         bombs.Clear();
+        playerFlash = 0;
 
         layoutWidth = gameContext.ScreenWidth;
         layoutHeight = gameContext.ScreenHeight;
@@ -383,6 +391,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             VelocityX = Unit * 3.5f + MathF.Max(0f, helicopter.VelocityX) * 0.5f,
             Color = AirwolfColors.Tracer
         });
+        playerFlash = 2;
         PlayTone(880, 20);
     }
 
@@ -529,6 +538,7 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             VelocityY = -shotY * speed,
             Color = AirwolfColors.Bullet
         });
+        soldier.ShowShot();
         PlayTone(500, 15);
     }
 
@@ -668,7 +678,9 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
             shot.Kill();
             if (target is Gunship gunship && !gunship.Hit())
             {
-                AddExplosion(shot.Right, shot.CenterY, Unit, gunship.VelocityX);
+                var visible = gunship.VisibleBounds(gameContext);
+                AddExplosion(Math.Clamp(shot.Right, visible.Left, visible.Right),
+                    Math.Clamp(shot.CenterY, visible.Top, visible.Bottom), Unit * 0.7f, gunship.VelocityX);
                 AddScore(10);
                 PlayTone(660, 15);
                 continue;
@@ -800,6 +812,12 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
 
     private void DrawScenery()
     {
+        if (gameContext is IAirwolfSceneryCanvas scenery)
+        {
+            scenery.DrawAirwolfScenery(new RectangleF(FieldLeft, FieldTop, FieldWidth, FieldHeight), worldPosition, Level > 1);
+            return;
+        }
+
         var theme = AirwolfColors.ForLevel(Level);
         DrawSky(theme);
         DrawRidge(FarRidge, theme.FarMountain, NearRidge);
@@ -878,6 +896,21 @@ public class AirwolfGameEngine(IGameContext? context, Random? randomSource = nul
     private void DrawGround()
     {
         var theme = AirwolfColors.ForLevel(Level);
+        if (gameContext is IAirwolfSceneryCanvas scenery)
+        {
+            // Use the step edges of the actual collision terrain rather than a smoothed visual approximation.
+            var profile = new PointF[terrain.Count * 2];
+            for (int i = 0; i < terrain.Count; i++)
+            {
+                float top = FieldBottom - terrain[i];
+                profile[2 * i] = new PointF(ColumnLeft(i), top);
+                profile[2 * i + 1] = new PointF(ColumnLeft(i + 1), top);
+            }
+            scenery.DrawAirwolfGround(new RectangleF(FieldLeft, FieldTop, FieldWidth, FieldHeight), profile, Unit, Level > 1);
+            DrawVegetation(theme);
+            return;
+        }
+
         var grass = MathF.Max(1f, Unit * 0.6f);
         var topSoil = Unit * 2.5f;
         for (var i = 0; i < terrain.Count; i++)
