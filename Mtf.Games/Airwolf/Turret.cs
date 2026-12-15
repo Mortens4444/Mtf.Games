@@ -1,5 +1,6 @@
 ﻿using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
+using System.Drawing;
 
 namespace Mtf.Games.Airwolf;
 
@@ -13,6 +14,8 @@ public sealed class Turret(float x, float y, float size) : AirwolfEnemy(x, y, si
     /// The lowest angle of the barrel above the horizon, in radians.
     /// </summary>
     public const float MinElevation = 0.26f;
+    private const float SpriteStep = MathF.PI / 12;
+    private const int LastSpriteFrame = 10;
 
     public Cooldown FireCooldown { get; } = new(45);
 
@@ -62,6 +65,18 @@ public sealed class Turret(float x, float y, float size) : AirwolfEnemy(x, y, si
     public override void Draw(ICanvas canvas)
     {
         ArgumentNullException.ThrowIfNull(canvas);
+
+        if (canvas is IVehicleSpriteCanvas sprites)
+        {
+            // The sheet shows side-on poses from 15° to 165° in 15° steps.
+            int frame = Math.Clamp((int)MathF.Round(MathF.Atan2(AimY, AimX) / SpriteStep) - 1, 0, LastSpriteFrame);
+            float width = Height * 148 / 87;
+            var bounds = new RectangleF(PivotX - width * 0.41f, Y, width, Height);
+            if (sprites.TryDrawVehicle("turret_sprites", bounds, 270, 0, 0, frame))
+            {
+                return;
+            }
+        }
 
         var baseTop = PivotY;
         var muzzle = Muzzle;
