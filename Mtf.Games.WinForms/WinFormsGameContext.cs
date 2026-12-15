@@ -28,9 +28,17 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
 
     private static VehicleSpriteSheet? LoadVehicleSheet(string name)
     {
+        string besideGame = Path.Combine(AppContext.BaseDirectory, "sprites", name + ".json");
+        string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Mtf.Games", "sprites", name + ".json");
+        return ReadVehicleSheet(besideGame) ?? ReadVehicleSheet(local);
+    }
+
+    private static VehicleSpriteSheet? ReadVehicleSheet(string description)
+    {
         try
         {
-            return VehicleSpriteSheet.Load(Path.Combine(AppContext.BaseDirectory, "sprites", name + ".json"));
+            return VehicleSpriteSheet.Load(description);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException
             or ArgumentException or KeyNotFoundException or InvalidOperationException or FormatException)
