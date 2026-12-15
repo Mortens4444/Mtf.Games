@@ -1,5 +1,6 @@
 ﻿using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
+using System.Drawing;
 
 namespace Mtf.Games.Airwolf;
 
@@ -26,9 +27,16 @@ public sealed class Drone(float x, float centerLine, float width, float height, 
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
+        int frame = age % RotorSpans.Length;
+        if (canvas is IVehicleSpriteCanvas sprites &&
+            sprites.TryDrawVehicle("drone_sprites", new RectangleF(X, Y, Width, Height), 90, 0, 0, frame))
+        {
+            return;
+        }
+
         var bodyTop = Y + Height * 0.4f;
         var rotorY = Y + Height * 0.1f;
-        var rotorHalf = Width * RotorSpans[age % RotorSpans.Length];
+        var rotorHalf = Width * RotorSpans[frame];
 
         var line = MathF.Max(1f, Height * 0.06f);
 

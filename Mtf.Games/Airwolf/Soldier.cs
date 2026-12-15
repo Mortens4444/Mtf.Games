@@ -1,5 +1,6 @@
 using Mtf.Games.General.Arcade;
 using Mtf.Games.Interfaces;
+using System.Drawing;
 
 namespace Mtf.Games.Airwolf;
 
@@ -40,15 +41,20 @@ public sealed class Soldier(float x, float y, float width, float height) : Airwo
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
-        var step = age / 3 % 2 == 0 ? 1f : -1f;
         var line = MathF.Max(1f, Width * 0.18f);
         var muzzle = Muzzle;
+        float yaw = VelocityX > 0 ? 270 : 90;
 
-        canvas.DrawSegment(CenterX - Width * 0.12f, Y + Height * 0.6f, CenterX - Width * 0.12f + step * Width * 0.25f, Bottom, AirwolfColors.Boots, line);
-        canvas.DrawSegment(CenterX + Width * 0.12f, Y + Height * 0.6f, CenterX + Width * 0.12f - step * Width * 0.25f, Bottom, AirwolfColors.Boots, line);
-        canvas.DrawBox(CenterX - Width * 0.3f, Y + Height * 0.2f, Width * 0.6f, Height * 0.4f, true, AirwolfColors.Uniform);
-        canvas.DrawBox(CenterX - Width * 0.2f, Y + Height * 0.06f, Width * 0.4f, Height * 0.14f, true, AirwolfColors.Skin);
-        canvas.DrawBox(CenterX - Width * 0.26f, Y, Width * 0.52f, Height * 0.1f, true, AirwolfColors.Helmet);
+        if (canvas is not IVehicleSpriteCanvas sprites ||
+            !sprites.TryDrawVehicle("soldier_sprites", new RectangleF(X, Y, Width, Height), yaw, 0, 0, age / 3))
+        {
+            var step = age / 3 % 2 == 0 ? 1f : -1f;
+            canvas.DrawSegment(CenterX - Width * 0.12f, Y + Height * 0.6f, CenterX - Width * 0.12f + step * Width * 0.25f, Bottom, AirwolfColors.Boots, line);
+            canvas.DrawSegment(CenterX + Width * 0.12f, Y + Height * 0.6f, CenterX + Width * 0.12f - step * Width * 0.25f, Bottom, AirwolfColors.Boots, line);
+            canvas.DrawBox(CenterX - Width * 0.3f, Y + Height * 0.2f, Width * 0.6f, Height * 0.4f, true, AirwolfColors.Uniform);
+            canvas.DrawBox(CenterX - Width * 0.2f, Y + Height * 0.06f, Width * 0.4f, Height * 0.14f, true, AirwolfColors.Skin);
+            canvas.DrawBox(CenterX - Width * 0.26f, Y, Width * 0.52f, Height * 0.1f, true, AirwolfColors.Helmet);
+        }
         canvas.DrawSegment(CenterX, ChestY, muzzle.X, muzzle.Y, AirwolfColors.TurretBarrel, line);
     }
 }
