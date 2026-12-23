@@ -35,6 +35,11 @@ public abstract class ArcadeGameEngineBase(IGameContext? context, Random? random
     protected virtual int InitialLives => 3;
 
     /// <summary>
+    /// The line the menu shows under the result of a finished game.
+    /// </summary>
+    public virtual string ResultLine => $"Score: {Score}";
+
+    /// <summary>
     /// Completing the last level wins the game.
     /// </summary>
     protected virtual int LevelCount => 1;

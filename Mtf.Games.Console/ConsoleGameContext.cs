@@ -13,13 +13,14 @@ namespace Mtf.Games.Console;
 /// with the color of the upper pixel on the color of the lower one. So the pixels are square and the
 /// screen is twice as high as the number of the text rows. A text is written into the cells, one character per pixel column.
 /// </summary>
-public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IDisposable
+public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IGameSettings, IVehicleSoundContext, ISoundVolumeContext,
+    IDisposable
 {
     private const int MinColumns = 40;
     private const int MinRows = 12;
-    private const int MaxColumns = 220;
-    private const int MaxRows = 60;
-    private const char UpperHalf = '▀';
+    // A smaller font gives more and sharper pixels: up to 400 x 240 of them.
+    private const int MaxColumns = 400;
+    private const int MaxRows = 120;
 
     private readonly Stream output = System.Console.OpenStandardOutput();
     private readonly ConsoleInput input = new();
@@ -29,13 +30,13 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
     private readonly Encoding originalEncoding = System.Console.OutputEncoding;
     private int columns;
     private int rows;
-    private int[] pixels = [];
-    private (char Character, int Color)[] glyphs = [];
+    private ConsolePixels screen = new(1, 1);
     private (char Character, int Foreground, int Background)[] shown = [];
     private bool repaintAll = true;
     private bool disposed;
     private int background;
     private int toneIsPlaying;
+    private Mtf.Games.Audio.WaveOutVehicleSound? vehicleSound;
 
     public ConsoleGameContext()
     {
@@ -81,32 +82,11 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
     {
         input.BeginMoment();
         FitToWindow();
-        Array.Fill(pixels, background);
-        Array.Clear(glyphs);
+        screen.Background = background;
+        screen.Clear();
     }
 
-    public void Draw(IPrimitive primitive, Color color)
-    {
-        var rgb = color.ToArgb();
-        switch (primitive)
-        {
-            case RectanglePrimitive rectangle:
-                DrawRectangle(rectangle, rgb);
-                break;
-            case LinePrimitive line:
-                DrawLine((int)MathF.Round(line.Line.A.X), (int)MathF.Round(line.Line.A.Y), (int)MathF.Round(line.Line.B.X), (int)MathF.Round(line.Line.B.Y), rgb);
-                break;
-            case CirclePrimitive circle:
-                DrawCircle((int)MathF.Round((float)circle.Circle.Center.X), (int)MathF.Round((float)circle.Circle.Center.Y), (int)MathF.Round(circle.Circle.Radius), circle.Fill, rgb);
-                break;
-            case PointPrimitive point:
-                SetPixel((int)point.ShapeData.Point.X, (int)point.ShapeData.Point.Y, rgb);
-                break;
-            case TextPrimitive text:
-                DrawText((int)MathF.Round((float)text.Layout.Position.X), (int)MathF.Round((float)text.Layout.Position.Y), text.Layout.Text, rgb);
-                break;
-        }
-    }
+    public void Draw(IPrimitive primitive, Color color) => screen.Draw(primitive, color);
 
     // Only the cells that changed since the previous frame are written.
     public void Update()
@@ -121,7 +101,7 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
         {
             for (var column = 0; column < columns; column++)
             {
-                var cell = Compose(column, row);
+                var cell = screen.Cell(column, row);
                 var index = row * columns + column;
                 if (!repaintAll && shown[index] == cell)
                 {
@@ -161,13 +141,43 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
 
     public IButtonStates GetButtonStates() => input.Poll();
 
+    public void SetEngine(float revolutions, float load) => VehicleSound()?.SetEngine(revolutions, load);
+
+    public void SetSiren(SirenKind kind, float volume) => VehicleSound()?.SetSiren(kind, volume);
+
+    private float soundVolume = Mtf.Games.Audio.SoundLevel.Of(Mtf.Games.General.FileGameSettings.Default);
+
+    /// <summary>
+    /// The volume of every sound, from 0 to 1: the one kept in the settings at first, then as the menu sets it.
+    /// </summary>
+    public float SoundVolume
+    {
+        get => soundVolume;
+        set
+        {
+            soundVolume = Math.Clamp(value, 0f, 1f);
+            if (vehicleSound is { } sound)
+            {
+                sound.Volume = soundVolume;
+            }
+        }
+    }
+
+    // Opened at the first sound, closed with the context.
+    private Mtf.Games.Audio.WaveOutVehicleSound? VehicleSound() =>
+        disposed ? null : vehicleSound ??= new Mtf.Games.Audio.WaveOutVehicleSound { Volume = soundVolume };
+
+    public string? ReadSetting(string name) => Mtf.Games.General.FileGameSettings.Default.ReadSetting(name);
+
+    public void WriteSetting(string name, string value) => Mtf.Games.General.FileGameSettings.Default.WriteSetting(name, value);
+
     public void ShowOnMiddleOfScreen(string text, FontType fontType, int v2)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         // The text stands out from the empty screen.
         var color = Background.GetBrightness() > 0.5f ? Color.Black : Color.White;
-        DrawText(Math.Max(0, (columns - text.Length) / 2), ScreenHeight / 2 + v2 / 2, text, color.ToArgb());
+        screen.DrawText(Math.Max(0, (columns - text.Length) / 2), ScreenHeight / 2 + v2 / 2, text, color.ToArgb());
     }
 
     // A character is one pixel wide, and a text row is two pixels high. The menu keeps two rows of room around a line of text.
@@ -178,8 +188,21 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
         return new SizeF(text.Length, 4f);
     }
 
+    // A tone at the volume set: mixed with the other sounds on the sound device; with the beep of the console when
+    // that cannot be opened. A tone is dropped when the previous one is still playing.
     public void PlayTone(int frequency, int durationMilliseconds)
     {
+        if (soundVolume <= 0f)
+        {
+            return;
+        }
+
+        if (VehicleSound() is { Opened: true } sound)
+        {
+            sound.PlayTone(frequency, durationMilliseconds);
+            return;
+        }
+
         if (Interlocked.Exchange(ref toneIsPlaying, 1) == 1)
         {
             return;
@@ -190,9 +213,9 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
         Task.Run(() => Beep(hertz, milliseconds, () => Volatile.Write(ref toneIsPlaying, 0)));
     }
 
-    public void PlayGameOver() => Task.Run(() => Beep(200, 300, null));
+    public void PlayGameOver() => PlayTone(200, 300);
 
-    public void PlayYouWon() => Task.Run(() => Beep(880, 200, null));
+    public void PlayYouWon() => PlayTone(880, 200);
 
     public void Start(string destinationAppName)
     {
@@ -218,6 +241,7 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
         }
 
         disposed = true;
+        vehicleSound?.Dispose();
         Write("\u001b[0m\u001b[?25h\u001b[?1049l");
         input.Stop();
         if (outputModeChanged)
@@ -277,129 +301,9 @@ public sealed class ConsoleGameContext : IGameContext, ISoundEffectContext, ITex
 
         columns = newColumns;
         rows = newRows;
-        pixels = new int[columns * rows * 2];
-        glyphs = new (char, int)[columns * rows];
+        screen = new ConsolePixels(columns, rows) { Background = background };
         shown = new (char, int, int)[columns * rows];
         repaintAll = true;
         Write("\u001b[0m\u001b[2J");
-    }
-
-    private (char Character, int Foreground, int Background) Compose(int column, int row)
-    {
-        var upper = pixels[row * 2 * columns + column];
-        var lower = pixels[(row * 2 + 1) * columns + column];
-        var glyph = glyphs[row * columns + column];
-        if (glyph.Character != 0)
-        {
-            return (glyph.Character, glyph.Color, upper);
-        }
-
-        return upper == lower ? (' ', 0, upper) : (UpperHalf, upper, lower);
-    }
-
-    // The empty screen has the background color: the pixel color has the alpha of its own, and a half transparent color blends into what is there.
-    private void SetPixel(int x, int y, int argb)
-    {
-        if (x < 0 || y < 0 || x >= columns || y >= rows * 2)
-        {
-            return;
-        }
-
-        var alpha = (argb >> 24) & 0xFF;
-        var index = y * columns + x;
-        if (alpha < 255)
-        {
-            var old = pixels[index];
-            var red = (((argb >> 16) & 0xFF) * alpha + ((old >> 16) & 0xFF) * (255 - alpha)) / 255;
-            var green = (((argb >> 8) & 0xFF) * alpha + ((old >> 8) & 0xFF) * (255 - alpha)) / 255;
-            var blue = ((argb & 0xFF) * alpha + (old & 0xFF) * (255 - alpha)) / 255;
-            pixels[index] = (red << 16) | (green << 8) | blue;
-        }
-        else
-        {
-            pixels[index] = argb & 0xFFFFFF;
-        }
-    }
-
-    private void DrawRectangle(RectanglePrimitive rectangle, int argb)
-    {
-        var left = (int)MathF.Round(rectangle.Rect.X);
-        var top = (int)MathF.Round(rectangle.Rect.Y);
-        var right = left + Math.Max(1, (int)MathF.Round(rectangle.Rect.Width)) - 1;
-        var bottom = top + Math.Max(1, (int)MathF.Round(rectangle.Rect.Height)) - 1;
-        for (var y = Math.Max(0, top); y <= Math.Min(rows * 2 - 1, bottom); y++)
-        {
-            for (var x = Math.Max(0, left); x <= Math.Min(columns - 1, right); x++)
-            {
-                if (rectangle.Fill || x == left || x == right || y == top || y == bottom)
-                {
-                    SetPixel(x, y, argb);
-                }
-            }
-        }
-    }
-
-    private void DrawLine(int x1, int y1, int x2, int y2, int argb)
-    {
-        var dx = Math.Abs(x2 - x1);
-        var dy = -Math.Abs(y2 - y1);
-        var stepX = x1 < x2 ? 1 : -1;
-        var stepY = y1 < y2 ? 1 : -1;
-        var error = dx + dy;
-        while (true)
-        {
-            SetPixel(x1, y1, argb);
-            if (x1 == x2 && y1 == y2)
-            {
-                return;
-            }
-
-            var doubled = 2 * error;
-            if (doubled >= dy)
-            {
-                error += dy;
-                x1 += stepX;
-            }
-
-            if (doubled <= dx)
-            {
-                error += dx;
-                y1 += stepY;
-            }
-        }
-    }
-
-    private void DrawCircle(int centerX, int centerY, int radius, bool fill, int argb)
-    {
-        for (var y = -radius; y <= radius; y++)
-        {
-            for (var x = -radius; x <= radius; x++)
-            {
-                var distance = Math.Sqrt(x * x + y * y);
-                if (fill ? distance <= radius + 0.25 : Math.Abs(distance - radius) < 0.7)
-                {
-                    SetPixel(centerX + x, centerY + y, argb);
-                }
-            }
-        }
-    }
-
-    // The text goes into the cells: the pixel row y is in the text row (y + 1) / 2, so a text of a menu line is centered in its four pixel rows.
-    private void DrawText(int x, int y, string text, int argb)
-    {
-        var row = (y + 1) / 2;
-        if (row < 0 || row >= rows)
-        {
-            return;
-        }
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            var column = x + i;
-            if (column >= 0 && column < columns && text[i] != ' ')
-            {
-                glyphs[row * columns + column] = (text[i], argb & 0xFFFFFF);
-            }
-        }
     }
 }

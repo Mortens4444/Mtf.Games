@@ -1,4 +1,4 @@
-using Mtf.Games.Interfaces;
+﻿using Mtf.Games.Interfaces;
 
 namespace Mtf.Games.Console;
 
@@ -98,7 +98,7 @@ internal sealed class ConsoleInput
         }
     }
 
-    private sealed class ConsoleButtonStates(HashSet<ushort> keys) : IButtonStates, ISecondaryButtonStates
+    private sealed class ConsoleButtonStates(HashSet<ushort> keys) : IButtonStates, ISecondaryButtonStates, IKeyButtonStates
     {
         public bool IsUpButtonPressed() => keys.Contains(Up);
 
@@ -115,5 +115,8 @@ internal sealed class ConsoleInput
         public bool IsSecondaryButtonPressed() => keys.Contains(Enter);
 
         public bool IsAnyButtonPressed() => keys.Count > 0;
+
+        // The virtual key codes of the letters and the digits are their upper case characters.
+        public bool IsKeyPressed(char key) => Char.IsAsciiLetterOrDigit(key) && keys.Contains(Char.ToUpperInvariant(key));
     }
 }

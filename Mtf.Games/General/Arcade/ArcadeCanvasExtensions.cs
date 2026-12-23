@@ -141,6 +141,83 @@ public static class ArcadeCanvasExtensions
         return true;
     }
 
+    /// <summary>
+    /// Fills a polygon given by its corners. A canvas that implements <see cref="IPolygonCanvas"/> fills it in one call,
+    /// another one gets a clipped line for every pixel row it covers.
+    /// </summary>
+    public static bool DrawPolygon(this ICanvas canvas, PointF[] points, Color? color = null, bool smooth = false)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(points);
+
+        if (points.Length < 3)
+        {
+            return false;
+        }
+
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (var point in points)
+        {
+            minX = MathF.Min(minX, point.X);
+            maxX = MathF.Max(maxX, point.X);
+            minY = MathF.Min(minY, point.Y);
+            maxY = MathF.Max(maxY, point.Y);
+        }
+
+        if (maxX < 0f || maxY < 0f || minX > canvas.ScreenWidth - 1 || minY > canvas.ScreenHeight - 1)
+        {
+            return false;
+        }
+
+        var fill = color ?? Color.Black;
+        if (canvas is IPolygonCanvas polygons)
+        {
+            if (smooth)
+            {
+                polygons.FillPolygon(points, fill, true);
+            }
+            else
+            {
+                polygons.FillPolygon(points, fill);
+            }
+
+            return true;
+        }
+
+        var drawn = false;
+        var crossings = new List<float>(4);
+        var top = (int)MathF.Max(0f, MathF.Floor(minY));
+        var bottom = (int)MathF.Min(canvas.ScreenHeight - 1, MathF.Ceiling(maxY));
+        for (var y = top; y <= bottom; y++)
+        {
+            // The row is sampled through the middle of its pixels.
+            var scan = y + 0.5f;
+            crossings.Clear();
+            for (int i = 0, j = points.Length - 1; i < points.Length; j = i++)
+            {
+                var a = points[i];
+                var b = points[j];
+                if ((a.Y <= scan) != (b.Y <= scan))
+                {
+                    crossings.Add(a.X + (scan - a.Y) / (b.Y - a.Y) * (b.X - a.X));
+                }
+            }
+
+            crossings.Sort();
+            for (var k = 0; k + 1 < crossings.Count; k += 2)
+            {
+                var left = MathF.Round(crossings[k]);
+                var right = MathF.Round(crossings[k + 1]) - 1f;
+                if (right >= left)
+                {
+                    drawn |= canvas.DrawSegment(left, y, right, y, fill);
+                }
+            }
+        }
+
+        return drawn;
+    }
+
     private static bool Clip(float p, float q, ref float start, ref float end)
     {
         if (p == 0f)

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Mtf Driving</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #16202a; touch-action: none; user-select: none; -webkit-user-select: none; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #view { visibility: hidden; }
+    #pad { position: absolute; inset: 0; pointer-events: none; }
+    #pad button { position: absolute; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
+      background: rgba(20,28,36,.45); color: #fff; font: 22px sans-serif; touch-action: none; -webkit-touch-callout: none; }
+    #pad button:active { background: rgba(255,214,64,.6); }
+    #pad .small { width: 46px; height: 46px; font-size: 16px; }
+    #pad .wide { width: 64px; border-radius: 23px; font-size: 13px; }
+    #meter { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; background: rgba(0,0,0,.6); color: #9be89b; font: 14px Consolas, monospace; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "./three/build/three.module.js", "three/addons/": "./three/jsm/" } }</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="meter" hidden></div>
+  <!-- The buttons of a touch screen; data-games: the games that show a button (all when it is missing). -->
+  <div id="pad" hidden>
+    <button data-key="Left" style="left: 16px; bottom: 24px">&#9664;</button>
+    <button data-key="Right" style="left: 96px; bottom: 24px">&#9654;</button>
+    <button data-key="Up" style="right: 16px; bottom: 96px">&#9650;</button>
+    <button data-key="Down" style="right: 16px; bottom: 16px">&#9660;</button>
+    <button data-key="Q" data-games="driving" class="small" style="left: 16px; bottom: 104px">Q</button>
+    <button data-key="E" data-games="driving" class="small" style="left: 112px; bottom: 104px">E</button>
+    <button data-key="1" data-games="rescue" class="small" style="left: 16px; bottom: 104px">1</button>
+    <button data-key="2" data-games="rescue" class="small" style="left: 66px; bottom: 104px">2</button>
+    <button data-key="3" data-games="rescue" class="small" style="left: 116px; bottom: 104px">3</button>
+    <button data-key="T" data-games="rescue" class="small" style="left: 166px; bottom: 104px">T</button>
+    <button data-key="V" class="small" style="right: 96px; bottom: 24px">V</button>
+    <button data-key="Enter" class="small" style="right: 96px; bottom: 84px">&#8629;</button>
+    <button data-key="Space" data-games="driving" class="small" style="right: 156px; bottom: 24px">&#9208;</button>
+    <button data-key="Space" data-games="rescue" class="small wide" style="right: 156px; bottom: 24px">WORK</button>
+    <button data-key="Escape" class="small" style="left: 50%; bottom: 16px; transform: translateX(-50%)">&#9776;</button>
+  </div>
+  <script src="_framework/hybridwebview.js"></script>
+  <script type="module" src="host.js"></script>
+</body>
+</html>

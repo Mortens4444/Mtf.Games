@@ -7,7 +7,8 @@ using System.Drawing;
 namespace Mtf.Games.General;
 
 /// <summary>
-/// A main menu around any game: New Game, Credits and Exit (and Continue while a game is running).
+/// A main menu around any game: New Game, Credits and Exit (and Continue while a game is running, and Settings when
+/// the host keeps settings and the game has some, or the host has a volume: <see cref="Settings"/>).
 /// Up and down choose, the center button (or the secondary one) selects, the back button leaves the game or a page.
 /// Pass it to a host instead of the game engine. It creates a fresh game for every New Game
 /// and shows the result of a finished game before it returns to the menu.
@@ -33,12 +34,15 @@ public sealed class MenuGameEngine : GameEngineBase
     private int selected;
     private string result = GameOver;
     private int resultTicks;
+    private IReadOnlyList<MenuSetting> settings = [];
+    private int settingRow;
 
     private enum Screen
     {
         Menu,
         Playing,
         Credits,
+        Settings,
         Result
     }
 
@@ -46,6 +50,7 @@ public sealed class MenuGameEngine : GameEngineBase
     {
         Continue,
         NewGame,
+        Settings,
         Credits,
         Exit
     }
@@ -73,6 +78,27 @@ public sealed class MenuGameEngine : GameEngineBase
 
     public MenuAppearance Appearance { get; init; } = MenuAppearance.Default;
 
+    /// <summary>
+    /// The settings of the game on the Settings page: left and right change a setting, and the choice is kept in the
+    /// host's settings (<see cref="IGameSettings"/>) for the next games and runs. A host that keeps no settings has
+    /// no Settings page. Under them the page has the volume of the sounds (<see cref="Audio.SoundLevel"/>: one for
+    /// every game of the host), when the host has one (<see cref="ISoundVolumeContext"/>).
+    /// </summary>
+    public IReadOnlyList<MenuSetting> Settings
+    {
+        get => settings;
+        init
+        {
+            settings = value ?? [];
+            BuildItems();
+        }
+    }
+
+    private IGameSettings? Store => gameContext as IGameSettings;
+
+    // The rows of the Settings page: the game's settings, then the volume of the host.
+    private IReadOnlyList<MenuSetting> Rows => gameContext is ISoundVolumeContext ? [.. settings, Audio.SoundLevel.Setting] : settings;
+
     // Called by the base constructor, before the fields of this class are assigned: only the initialized ones may be used.
     protected override void StartNewGame()
     {
@@ -99,6 +125,9 @@ public sealed class MenuGameEngine : GameEngineBase
             case Screen.Credits:
                 UpdateCredits();
                 break;
+            case Screen.Settings:
+                UpdateSettings();
+                break;
             default:
                 UpdateResult();
                 break;
@@ -118,6 +147,9 @@ public sealed class MenuGameEngine : GameEngineBase
             case Screen.Credits:
                 DrawCredits();
                 break;
+            case Screen.Settings:
+                DrawSettings();
+                break;
             case Screen.Result:
                 DrawResult();
                 break;
@@ -136,6 +168,11 @@ public sealed class MenuGameEngine : GameEngineBase
         }
 
         items.Add(MenuAction.NewGame);
+        if (Rows.Count > 0 && Store is not null)
+        {
+            items.Add(MenuAction.Settings);
+        }
+
         items.Add(MenuAction.Credits);
         items.Add(MenuAction.Exit);
         selected = Math.Max(0, Math.Min(selected, items.Count - 1));
@@ -216,6 +253,10 @@ public sealed class MenuGameEngine : GameEngineBase
             case MenuAction.Credits:
                 screen = Screen.Credits;
                 break;
+            case MenuAction.Settings:
+                screen = Screen.Settings;
+                settingRow = 0;
+                break;
             default:
                 RequestStop();
                 break;
@@ -245,6 +286,46 @@ public sealed class MenuGameEngine : GameEngineBase
         {
             OpenMenu();
             selected = items.IndexOf(MenuAction.Credits);
+        }
+    }
+
+    // Up and down choose a setting (the last row goes back), left and right change it, the center button changes it
+    // forward or goes back from the last row.
+    private void UpdateSettings()
+    {
+        var listed = Rows;
+        var rows = listed.Count + 1;
+        if (buttons.WasPressed(ArcadeButton.Up))
+        {
+            settingRow = (settingRow + rows - 1) % rows;
+            PlayTone(440, 15);
+        }
+        else if (buttons.WasPressed(ArcadeButton.Down))
+        {
+            settingRow = (settingRow + 1) % rows;
+            PlayTone(440, 15);
+        }
+        else if (settingRow < listed.Count && (buttons.WasPressed(ArcadeButton.Left) || buttons.WasPressed(ArcadeButton.Right) ||
+            buttons.WasPressed(ArcadeButton.Center) || buttons.WasPressed(ArcadeButton.Secondary)))
+        {
+            var setting = listed[settingRow];
+            var step = buttons.WasPressed(ArcadeButton.Left) ? -1 : 1;
+            var next = (setting.IndexIn(Store) + step + setting.Choices.Count) % setting.Choices.Count;
+            Store?.WriteSetting(setting.Key, setting.Choices[next].Value);
+            if (setting.Key == Audio.SoundLevel.Key && gameContext is ISoundVolumeContext sound)
+            {
+                // The volume at once: the tone of the change is heard with it.
+                sound.SoundVolume = Audio.SoundLevel.Of(Store);
+            }
+
+            PlayTone(660, 20);
+        }
+        else if (buttons.WasPressed(ArcadeButton.Back) || (settingRow == listed.Count &&
+            (buttons.WasPressed(ArcadeButton.Center) || buttons.WasPressed(ArcadeButton.Secondary))))
+        {
+            PlayTone(880, 30);
+            OpenMenu();
+            selected = items.IndexOf(MenuAction.Settings);
         }
     }
 
@@ -307,6 +388,47 @@ public sealed class MenuGameEngine : GameEngineBase
         }
     }
 
+    private void DrawSettings()
+    {
+        var listed = Rows;
+        DrawBackdrop();
+
+        var titleHeight = TextHeight(FontType.Big);
+        var itemHeight = TextHeight(FontType.Normal);
+        var headHeight = titleHeight + itemHeight * 1.5f;
+        var rows = listed.Count + 1;
+
+        // Like the menu: the hint stays at the bottom, and a small screen closes the gaps first.
+        var room = gameContext.ScreenHeight - itemHeight * 1.5f;
+        var gap = MathF.Max(0f, MathF.Min(itemHeight * 0.4f, (room - headHeight - rows * itemHeight) / rows));
+        var total = headHeight + rows * (itemHeight + gap);
+        var y = MathF.Max(0f, (room - total) / 2f);
+        DrawTitle("Settings", y);
+        y += headHeight;
+        var lines = listed.Select(setting => $"{setting.Name}:  < {setting.Choices[setting.IndexIn(Store)].Label} >").Append("Back").ToList();
+        var barWidth = lines.Max(line => TextWidth(line, FontType.Normal)) + itemHeight * 2f;
+        var barLeft = (gameContext.ScreenWidth - barWidth) / 2f;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i == settingRow)
+            {
+                gameContext.DrawBox(barLeft, y - gap / 2f, barWidth, itemHeight + gap, true, Appearance.Selected);
+                if (Appearance.SelectionAccent is Color accent)
+                {
+                    gameContext.DrawBox(MathF.Max(0f, barLeft), y - gap / 2f, MathF.Max(1f, itemHeight * 0.1f), itemHeight + gap, true, accent);
+                }
+            }
+
+            DrawCentered(lines[i], y, FontType.Normal, i == settingRow ? Appearance.SelectedText : Appearance.Item);
+            y += itemHeight + gap;
+        }
+
+        if (y - gap <= room)
+        {
+            DrawCentered("Up / Down: choose    Left / Right: change    Esc: back", room, FontType.Normal, Appearance.Hint);
+        }
+    }
+
     private void DrawCredits()
     {
         DrawBackdrop();
@@ -348,7 +470,7 @@ public sealed class MenuGameEngine : GameEngineBase
         y += titleHeight + itemHeight * 0.5f;
         if (game is ArcadeGameEngineBase scored)
         {
-            DrawCentered($"Score: {scored.Score}", y, FontType.Normal, Appearance.Item);
+            DrawCentered(scored.ResultLine, y, FontType.Normal, Appearance.Item);
         }
 
         DrawCentered("Space: menu", gameContext.ScreenHeight - itemHeight * 1.5f, FontType.Normal, Appearance.Hint);
@@ -429,6 +551,7 @@ public sealed class MenuGameEngine : GameEngineBase
         {
             MenuAction.Continue => "Continue",
             MenuAction.NewGame => "New Game",
+            MenuAction.Settings => "Settings",
             MenuAction.Credits => "Credits",
             _ => "Exit"
         };

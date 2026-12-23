@@ -10,7 +10,8 @@ namespace Mtf.Games.WinForms;
 /// Game context of a Windows Forms window. The game thread fills the draw queue and reads the buttons,
 /// the UI thread paints the finished frame and collects the key events.
 /// </summary>
-public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IVehicleSpriteCanvas, IAirwolfSceneryCanvas
+public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasureContext, IVehicleSpriteCanvas, IAirwolfSceneryCanvas,
+    IPolygonCanvas, IGameSettings, IVehicleSoundContext, ISoundVolumeContext
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<VehicleSpriteSheet?>> VehicleSheets = new();
 
@@ -43,6 +44,59 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
     {
         Draw(new AirwolfPlant(anchor, size, tree, dusk, seed), Color.White);
         return true;
+    }
+
+    private Audio.WaveOutVehicleSound? vehicleSound;
+    private float soundVolume = Audio.SoundLevel.Of(General.FileGameSettings.Default);
+
+    public void SetEngine(float revolutions, float load) => VehicleSound()?.SetEngine(revolutions, load);
+
+    public void SetSiren(SirenKind kind, float volume) => VehicleSound()?.SetSiren(kind, volume);
+
+    /// <summary>
+    /// The volume of every sound, from 0 to 1: the one kept in the settings at first (<see cref="Audio.SoundLevel"/>),
+    /// then as the menu sets it.
+    /// </summary>
+    public float SoundVolume
+    {
+        get => soundVolume;
+        set
+        {
+            soundVolume = Math.Clamp(value, 0f, 1f);
+            if (vehicleSound is { } sound)
+            {
+                sound.Volume = soundVolume;
+            }
+        }
+    }
+
+    // Opened at the first sound, closed with the window.
+    private Audio.WaveOutVehicleSound? VehicleSound()
+    {
+        if (vehicleSound is null && !form.IsDisposed)
+        {
+            vehicleSound = new Audio.WaveOutVehicleSound { Volume = soundVolume };
+        }
+
+        return vehicleSound;
+    }
+
+    public string? ReadSetting(string name) => General.FileGameSettings.Default.ReadSetting(name);
+
+    public void WriteSetting(string name, string value) => General.FileGameSettings.Default.WriteSetting(name, value);
+
+    public void FillPolygon(PointF[] points, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+
+        // A copy: the game may reuse its array for the next polygon of the same frame.
+        Draw(new FilledPolygon([.. points]), color);
+    }
+
+    public void FillPolygon(PointF[] points, Color color, bool smooth)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        Draw(new FilledPolygon([.. points], smooth), color);
     }
 
     private static VehicleSpriteSheet? FindVehicleSheet(string sheet) =>
@@ -96,7 +150,11 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
         this.form = form;
         screenSize = ClientSizeOrDefault(form.ClientSize, new Size(1, 1));
         form.ClientSizeChanged += (_, _) => RememberScreenSize();
-        form.Disposed += (_, _) => DisposeFonts();
+        form.Disposed += (_, _) =>
+        {
+            DisposeFonts();
+            vehicleSound?.Dispose();
+        };
     }
 
     public int ScreenWidth
@@ -230,23 +288,31 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
 
     public void Finish() => RunOnUiThread(form.Close);
 
-    public void PlayGameOver()
-    {
-        System.Media.SystemSounds.Hand.Play();
-    }
+    // (tones of the game's own, not the sounds of Windows: they follow the volume set)
+    public void PlayGameOver() => PlayTone(200, 300);
 
-    public void PlayYouWon()
-    {
-        System.Media.SystemSounds.Exclamation.Play();
-    }
+    public void PlayYouWon() => PlayTone(880, 200);
 
     public void StartGame() { }
 
     /// <summary>
-    /// Plays a short tone without blocking the game loop. A tone is dropped when the previous one is still playing.
+    /// Plays a short tone without blocking the game loop, at the volume set (<see cref="SoundVolume"/>): mixed with
+    /// the other sounds on the sound device; with the beep of the system when that cannot be opened. A tone is dropped
+    /// when the previous one is still playing.
     /// </summary>
     public void PlayTone(int frequency, int durationMilliseconds)
     {
+        if (soundVolume <= 0f)
+        {
+            return;
+        }
+
+        if (VehicleSound() is { Opened: true } sound)
+        {
+            sound.PlayTone(frequency, durationMilliseconds);
+            return;
+        }
+
         if (Interlocked.Exchange(ref toneIsPlaying, 1) == 1)
         {
             return;
@@ -459,6 +525,17 @@ public class WinFormsGameContext : IGameContext, ISoundEffectContext, ITextMeasu
                     brush,
                     (float)text.Layout.Position.X,
                     (float)text.Layout.Position.Y);
+                break;
+
+            case FilledPolygon polygon when polygon.Smooth:
+                var mode = g.SmoothingMode;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.FillPolygon(brush, polygon.Points);
+                g.SmoothingMode = mode;
+                break;
+
+            case FilledPolygon polygon:
+                g.FillPolygon(brush, polygon.Points);
                 break;
 
             case EllipsePrimitive or PolylinePrimitive or VehicleSpriteSheet.SpriteFrame or AirwolfBackdrop or AirwolfGround or AirwolfPlant:

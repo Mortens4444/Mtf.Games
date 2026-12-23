@@ -20,4 +20,11 @@
   <Project Path="EmojiWilds.Console.Game/EmojiWilds.Console.Game.csproj" />
   <Project Path="EmojiWilds.WinForms.Game/EmojiWilds.WinForms.Game.csproj" />
   <Project Path="Tetromino.WinForms.Game/Tetromino.WinForms.Game.csproj" />
+  <Project Path="Driving.WinForms.Game/Driving.WinForms.Game.csproj" />
+  <Project Path="Driving.Console.Game/Driving.Console.Game.csproj" />
+  <Project Path="Rescue.WinForms.Game/Rescue.WinForms.Game.csproj" />
+  <Project Path="Rescue.Console.Game/Rescue.Console.Game.csproj" />
+  <Project Path="BuildingSite.WinForms.Game/BuildingSite.WinForms.Game.csproj" />
+  <Project Path="BuildingSite.Console.Game/BuildingSite.Console.Game.csproj" />
+  <Project Path="Mtf.Games.Snapshot/Mtf.Games.Snapshot.csproj" />
 </Solution>
